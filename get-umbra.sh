@@ -7,7 +7,7 @@ main() {
   t=$(mktemp -d); trap "rm -rf '$t'" EXIT
   for kind in vst3 component; do   # get and check both before touching anything
     echo "Getting Umbra.$kind..."
-    curl -fsSL --retry 5 --retry-delay 2 "$base/Umbra.$kind.zip" -o "$t/$kind.zip" && unzip -q "$t/$kind.zip" -d "$t" && [ -d "$t/Umbra.$kind/Contents" ] || { echo "The download didn't work. Check the internet and try again."; exit 1; }
+    { curl -fsSL --retry 3 --retry-delay 2 "$base/Umbra.$kind.zip" -o "$t/$kind.zip" 2>/dev/null || curl -fsSL --retry 3 --retry-delay 2 -H "Accept: application/vnd.github.raw" "${PLUGIN_API:-https://api.github.com/repos/b54mnw5zpr-tech/tc-plugins/contents/dist}/Umbra.$kind.zip" -o "$t/$kind.zip"; } && unzip -q "$t/$kind.zip" -d "$t" && [ -d "$t/Umbra.$kind/Contents" ] || { echo "The download didn't work. Check the internet and try again."; exit 1; }
   done
   for kind in vst3 component; do
     case $kind in vst3) dir="$plugins/VST3";; *) dir="$plugins/Components";; esac

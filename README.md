@@ -20,7 +20,7 @@ A warm, weird, drive-heavy synth with 50 sounds. Free, for Mac.
 2. Copy this line, paste it in, and press Return:
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/b54mnw5zpr-tech/tc-plugins/main/get-umbra.sh | bash
+   curl -fsSL --retry 8 https://raw.githubusercontent.com/b54mnw5zpr-tech/tc-plugins/main/get-umbra.sh | bash
    ```
 
 3. When it says **Done**, quit your music app all the way (Cmd + Q) and open it again.

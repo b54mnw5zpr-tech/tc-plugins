@@ -14,7 +14,7 @@ Get his idea before building: what it's for, what it should sound like, and whic
 ## The GitHub side
 
 1. If the repo isn't in this session, attach it with `add_repo` (push access) and clone it. Don't create a repo per plugin and don't ask him about repos.
-2. Put the source in its own folder, and the finished file in `dist/` with its name on its own line in `dist/manifest.txt`. The updater accepts `.amxd`, `.vst3.zip` and `.component.zip`.
+2. Put the source in its own folder, and the finished file in `dist/` with its name on its own line in `dist/manifest.txt`. The updater accepts `.amxd`, `.vst3.zip` and `.component.zip`. Then run `bash share/make-sums.sh` and commit `dist/sums.txt` with it: his Mac reads that small list first and only downloads what changed, so without it the update never arrives.
 3. Commit and push to `main`, with no pull request.
 4. Check that it arrived: the file on GitHub's `main` matches the one you built.
 
