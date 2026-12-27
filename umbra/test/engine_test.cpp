@@ -1,6 +1,7 @@
 // Build: g++ -O2 -std=c++17 -I../src engine_test.cpp -o t. Run: ./t checks | ./t levels (prints Levels.h) | ./t demo out.wav
 #include "Engine.h"
 #include "Presets.h"
+#include "Shuffle.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -33,6 +34,16 @@ int main(int argc, char** argv) {
     {   // turning Sustain up while a faded note is still held brings it back
         Values v = initial(); v[sustain] = 0; v[decay] = .2f; Engine e; e.set(v); e.prepare(48000); e.noteOn(57, .8f); Buf a, b, c, d; run(e, a, 3, 48000); run(e, b, 1, 48000); v[sustain] = 1; e.set(v); run(e, c, 1, 48000); run(e, d, 5, 48000);
         std::printf("sustain: faded %.0f dB, turned up %.0f dB, 5 s later %.0f dB\n", loud(b, 48000), loud(c, 48000), loud(d, 48000)); CHECK(loud(b, 48000) < -60); CHECK(loud(c, 48000) > -30); CHECK(loud(d, 48000) > -30); e.noteOff(57); run(e, a, 4, 48000); CHECK(e.active() == 0);
+    }
+    {   // Shuffle: always in range, always audible, never too loud, never the same twice
+        Random dice; Values now = initial(), old = now; now[bounce] = 1; float quietest = 0, loudest = -99, top = 0; double slowest = 0; int empty = 0;
+        for (int t = 0; t < 150; ++t) {
+            const auto a = std::chrono::steady_clock::now(); const Values v = shuffled(dice, now); slowest = std::max(slowest, std::chrono::duration<double>(std::chrono::steady_clock::now() - a).count());
+            for (size_t i = 0; i < count; ++i) { const float lo = i < patch0 ? info[i].lo : -1, hi = i < patch0 ? info[i].hi : 1; CHECK(v[i] >= lo && v[i] <= hi); }
+            CHECK(v[bounce] == 1 && v[legato] == 0 && v != old); empty += v == initial(); old = v; const auto h = listen(v, v[volume]); quietest = std::min(quietest, h.loud); loudest = std::max(loudest, h.loud); top = std::max(top, h.peak);
+            Values w = v; w[bounce] = 0; Engine e; e.set(w); e.prepare(44100); Buf b; e.noteOn(t % 2 ? 36 : 76, 1); run(e, b, .5, 44100); CHECK(peak(b) < 1.5f);
+        }
+        std::printf("shuffle, 150 rolls: %.1f to %.1f dB, peak %.2f, slowest %.0f ms\n", quietest, loudest, top, slowest * 1000); CHECK(quietest > -23 && loudest < -12 && top < 1 && empty == 0);
     }
     {   // every one of the 64 patch cables does something, both ways up
         Values base = initial(); base[sustain] = 1; base[fm] = base[fold] = .3f; base[blend] = .5f; int heard = 0; auto play = [](const Values& v) { Engine e; e.set(v); e.prepare(48000); e.modWheel(.8f); Buf b; e.noteOn(69, 1); run(e, b, .8, 48000); return b; }; base[cable(7, 1)] = .01f; const Buf dry = play(base);

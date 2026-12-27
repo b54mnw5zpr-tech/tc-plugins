@@ -52,6 +52,12 @@ struct SaveTest {
         CHECK(e.keyPressed(juce::KeyPress(juce::KeyPress::rightKey))); CHECK(p.getCurrentProgram() == 11); e.keyPressed(juce::KeyPress(juce::KeyPress::leftKey)); e.keyPressed(juce::KeyPress(juce::KeyPress::leftKey)); CHECK(p.getCurrentProgram() == 9);
         CHECK(!e.keyPressed(juce::KeyPress('a'))); CHECK(!e.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))); CHECK(p.undo()); CHECK(p.getCurrentProgram() == 10);
         e.choose(0); e.step(-1); CHECK(e.current() == numPresets + int(e.library.size()) - 1);
+        {   // Shuffle: unnamed until saved, undo brings the old sound back, and a song remembers it
+            e.choose(10); const float was = p.value(cutoff); e.shuffleButton.onClick(); CHECK(p.mine() == UmbraProcessor::unnamed); CHECK(e.current() == 10); const float one = p.value(cutoff); if (shots) picture(e, juce::String(shots) + "/shuffle.png");
+            juce::MemoryBlock d; p.getStateInformation(d); UmbraProcessor o; o.setStateInformation(d.getData(), int(d.getSize())); CHECK(o.mine() == UmbraProcessor::unnamed); CHECK(std::abs(o.value(cutoff) - one) < 1);
+            e.shuffleButton.onClick(); CHECK(p.undo()); CHECK(std::abs(p.value(cutoff) - one) < 1); CHECK(p.undo()); CHECK(std::abs(p.value(cutoff) - was) < 1); CHECK(p.mine().isEmpty());
+            e.shuffleButton.onClick(); e.ask(); CHECK(e.naming.getText().isEmpty()); e.finish(true); CHECK(e.naming.isVisible()); e.naming.setText("Untitled"); e.finish(true); CHECK(p.mine() == "Untitled"); CHECK(e.current() >= numPresets); e.shuffleButton.onClick(); CHECK(e.current() < numPresets); e.step(1); CHECK(p.mine() != UmbraProcessor::unnamed);
+        }
         // a song saved by the first version, which had only 20 cables, opens the same
         p.setCurrentProgram(48); juce::MemoryBlock m; p.getStateInformation(m); auto x = juce::AudioProcessor::getXmlFromBinary(m.getData(), int(m.getSize())); int cut = 0;
         for (auto* c = x->getFirstChildElement(); c != nullptr;) { auto* n = c->getNextElement(); for (int i = patch0 + 20; i < count; ++i) if (c->getStringAttribute("id") == idOf(i)) { x->removeChildElement(c, true); ++cut; break; } c = n; }

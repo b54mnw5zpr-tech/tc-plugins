@@ -3,6 +3,7 @@
 #include "Engine.h"
 #include "Layout.h"
 #include "Presets.h"
+#include "Shuffle.h"
 using namespace umbra;
 
 static juce::String idOf(int i) { return i < patch0 ? juce::String(info[i].id) : "cable" + juce::String(sourceOf(i)) + juce::String(destOf(i)); }
@@ -129,6 +130,9 @@ public:
         if (mine() == old) setMine(name); return true;
     }
     void open(const Saved& s) { setMine(s.name); load(s.values); }
+    // A shuffled sound has no name until he saves it. Real names never start with a space, so this can't clash with one.
+    static constexpr const char* unnamed = " Untitled";
+    void shuffle() { Values now; for (int i = 0; i < count; ++i) now[size_t(i)] = value(i); dice.s ^= juce::uint32(juce::Random::getSystemRandom().nextInt()); if (dice.s == 0) dice.s = 1; const auto v = shuffled(dice, now); setMine(unnamed); load(v); }
     // Undo: what every control was before each change he makes
     struct Moment { Values values; int program; juce::String mine; };
     std::vector<Moment> past;
@@ -154,7 +158,7 @@ public:
     juce::AudioProcessorValueTreeState state;
 private:
     void load(const Values& v) { for (int k = 0; k < count; ++k) { auto* p = state.getParameter(idOf(k)); p->setValueNotifyingHost(p->convertTo0to1(v[size_t(k)])); } }
-    juce::CriticalSection nameLock; juce::String mineName;
+    juce::CriticalSection nameLock; juce::String mineName; Random dice;
     void push() { Values v; for (size_t i = 0; i < count; ++i) v[i] = *raw[i]; engine.set(v); }
     Engine engine; std::array<std::atomic<float>*, count> raw {}; std::atomic<int> program { 0 };
 };
@@ -332,17 +336,18 @@ public:
         naming.setColour(juce::TextEditor::highlightColourId, juce::Colour(0xffb4f53c)); naming.setColour(juce::TextEditor::highlightedTextColourId, ink); naming.setColour(juce::CaretComponent::caretColourId, ink); naming.onReturnKey = [this] { finish(true); }; naming.onEscapeKey = [this] { finish(false); };
         addChildComponent(question); question.replace.onClick = [this] { keepIt(question.name, true); }; question.second.onClick = [this] { keepIt(question.name, false); }; question.cancel.onClick = [this] { finish(false); };
         library = UmbraProcessor::saved(); addAndMakeVisible(bay); bay.setBounds(0, 0, 920, 722); bay.toBack(); addAndMakeVisible(gleam); gleam.toBack(); addAndMakeVisible(undoButton); undoButton.setBounds(224, 269, 56, 26); undoButton.setEnabled(!p.past.empty()); undoButton.onClick = [this] { finish(false); tell(p.undo() ? "Undone" : "Nothing left to undo", 48); repaint(); };
+        addAndMakeVisible(shuffleButton); shuffleButton.setBounds(146, 269, 70, 26); shuffleButton.onClick = [this] { finish(false); p.remember(); p.shuffle(); p.updateHostDisplay(juce::AudioProcessorListener::ChangeDetails().withNonParameterStateChanged(true)); note.clear(); repaint(); focus(); };
         setWantsKeyboardFocus(true); setSize(920, 722); startTimerHz(24);
         menuLook.setColour(juce::PopupMenu::backgroundColourId, juce::Colour(0xfffbfbff)); menuLook.setColour(juce::PopupMenu::textColourId, ink); menuLook.setColour(juce::PopupMenu::headerTextColourId, juce::Colour(0xff5068d8));
         menuLook.setColour(juce::PopupMenu::highlightedBackgroundColourId, juce::Colour(0xffb4f53c)); menuLook.setColour(juce::PopupMenu::highlightedTextColourId, ink); menuLook.setDefaultSansSerifTypeface(type(14).getTypefacePtr());
     }
     void paint(juce::Graphics& g) override {
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.drawImage(skin, getLocalBounds().toFloat());
-        const int i = current(); const bool his = p.mine().isNotEmpty(); const juce::String name = his ? p.mine() : juce::String(presets[p.getCurrentProgram()].name), number(i + 1);
+        const int i = current(); const bool his = p.mine().isNotEmpty(); const bool rolled = p.mine() == UmbraProcessor::unnamed; const juce::String name = his ? p.mine().trim() : juce::String(presets[p.getCurrentProgram()].name), number = rolled ? juce::String() : juce::String(i + 1);
         float size = 40; const float wide = juce::GlyphArrangement::getStringWidth(type(size, true, -0.045f), name); if (wide > 268) size *= 268 / wide;
         const auto big = type(size, true, -0.045f), small = type(size * 0.36f); const float w = juce::GlyphArrangement::getStringWidth(big, name), all = w + 3 + juce::GlyphArrangement::getStringWidth(small, number), x = 460 - all / 2;
         g.setColour(ink); juce::GlyphArrangement text; text.addLineOfText(big, name, x, 294); text.addLineOfText(small, number, x + w + 3, 294 - size * 0.42f);
-        const juce::String under = note.isNotEmpty() ? note : his ? juce::String("My sounds") : juce::String(presets[p.getCurrentProgram()].group); const auto line = type(13, false); text.addLineOfText(line, under, 460 - juce::GlyphArrangement::getStringWidth(line, under) / 2, 317); text.draw(g);
+        const juce::String under = note.isNotEmpty() ? note : rolled ? juce::String("Press Save to keep it") : his ? juce::String("My sounds") : juce::String(presets[p.getCurrentProgram()].group); const auto line = type(13, false); text.addLineOfText(line, under, 460 - juce::GlyphArrangement::getStringWidth(line, under) / 2, 317); text.draw(g);
         for (float side : { -1.0f, 1.0f }) { juce::Path t; t.startNewSubPath(460 + side * 160, 276); t.lineTo(460 + side * 166, 282); t.lineTo(460 + side * 160, 288); g.strokePath(t, { 2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded }); }
     }
     void mouseDown(const juce::MouseEvent& e) override {
@@ -367,7 +372,7 @@ public:
 private:
     // factory sounds come first, then his own
     int current() const { const auto m = p.mine(); if (m.isNotEmpty()) for (size_t i = 0; i < library.size(); ++i) if (library[i].name == m) return numPresets + int(i); return p.getCurrentProgram(); }
-    void ask() { renaming.clear(); startTyping(p.mine().isNotEmpty() ? p.mine() : "My " + juce::String(presets[p.getCurrentProgram()].name), "Name it, then press Enter"); }
+    void ask() { renaming.clear(); startTyping(p.mine() == UmbraProcessor::unnamed ? juce::String() : p.mine().isNotEmpty() ? p.mine() : "My " + juce::String(presets[p.getCurrentProgram()].name), "Name it, then press Enter"); }
     void askRename() { renaming = p.mine(); if (renaming.isNotEmpty()) startTyping(renaming, "Type the new name, then press Enter"); }
     void startTyping(const juce::String& start, const juce::String& hint) { question.setVisible(false); naming.setText(start, false); naming.setVisible(true); naming.toFront(true); naming.selectAll(); saveButton.setButtonText("Done"); tell(hint, 100000); }
     void close(const juce::String& result) { naming.setVisible(false); question.setVisible(false); renaming.clear(); saveButton.setButtonText("Save"); library = UmbraProcessor::saved(); repaint(); tell(result, 96); focus(); }
@@ -398,7 +403,7 @@ private:
         if (!juce::exactlyEqual(sum, last)) { last = sum; repaint(); }
         if (quietFor > 0 && --quietFor == 0) { note.clear(); repaint(290, 256, 340, 70); }
     }
-    UmbraProcessor& p; std::vector<UmbraProcessor::Saved> library; Pill saveButton { "Save" }, undoButton { "Undo" }; Gleam gleam; Question question; juce::String renaming; bool focused = false; int frame = 0; juce::TextEditor naming; juce::LookAndFeel_V4 menuLook; juce::Image skin; std::array<Knob, patch0> knobs; std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, patch0> links; std::array<std::unique_ptr<Switch>, patch0> switches; std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>, patch0> presses; PatchBay bay;
+    UmbraProcessor& p; std::vector<UmbraProcessor::Saved> library; Pill saveButton { "Save" }, undoButton { "Undo" }, shuffleButton { "Shuffle" }; Gleam gleam; Question question; juce::String renaming; bool focused = false; int frame = 0; juce::TextEditor naming; juce::LookAndFeel_V4 menuLook; juce::Image skin; std::array<Knob, patch0> knobs; std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, patch0> links; std::array<std::unique_ptr<Switch>, patch0> switches; std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>, patch0> presses; PatchBay bay;
     juce::String note; int quietFor = 0; float last = -1;
 };
 juce::AudioProcessorEditor* UmbraProcessor::createEditor() { return new UmbraEditor(*this); }
