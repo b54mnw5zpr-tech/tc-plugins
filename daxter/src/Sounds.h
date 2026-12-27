@@ -150,6 +150,9 @@ inline const std::vector<Sound>& sounds() {
         add("Cartridge Ghost", "Eight bits, haunted", { {w1,pulse_},{s1,.5f},{w2,pulse_},{s2,.8f},{t2,12},{v2,.35f},{f2,0},{arp,1},{amode,0},{arate,6},{aoct,1},{agate,.9f},{cutoff,7000},{ar,.12f},{crush,.35f},{dist,.2f},{lrate,5},{lpitch,.03f},{echo,.3f},{etime,3},{reverb,.25f} });
         lo = 26; hi = 60;
         add("Magnet Fluid", "The small Moog bass that makes black liquid jump", { {w1,saw},{w2,pulse_},{t2,-12},{s2,.1f},{v2,.8f},{sub,.35f},{cutoff,260},{reso,.38f},{fenv,.6f},{fd,.22f},{fs,.12f},{bite,.65f},{mode,1},{ad,.7f},{as_,.6f},{ar,.07f},{dist,.35f},{dtone,.5f},{reverb,.02f} });
+        lo = 40; hi = 88;
+        add("Seafoam Poly", "A little four-voice analog in a mint-green hood", { {w1,saw},{w2,tri_},{s2,.35f},{t2,12},{f2,7},{v2,.55f},{players,2},{detune,8},{spread,.7f},{cutoff,1250},{reso,.32f},{fenv,.4f},{fd,.7f},{fs,.3f},{bite,.3f},{aa,.012f},{ad,1.4f},{as_,.6f},{ar,.55f},{lrate,.5f},{lpitch,.03f},{dist,.22f},{chorus,.45f},{echo,.25f},{etime,3},{reverb,.3f},{size_,3} });
+        add("Blonde Wood Bells", "Its digital side: tuned FM behind warm wood", { {w1,sine_},{s1,.15f},{w2,sine_},{t2,19},{f2,0},{v2,.3f},{fm,.38f},{cutoff,4200},{fenv,.35f},{fd,.5f},{fs,.1f},{ad,1.7f},{as_,.08f},{ar,1.1f},{dist,.2f},{dtone,.5f},{phaser,.25f},{echo,.35f},{etime,1},{efeed,.5f},{reverb,.4f},{size_,4} });
         return v;
     }();
     return all;
