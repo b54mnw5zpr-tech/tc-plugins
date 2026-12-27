@@ -39,30 +39,32 @@ public:
         }
         return l;
     }
-    void prepareToPlay(double rate, int) override { sr = rate; push(); engine.prepare(rate); quietFor = 1e9; wasHeld = hold; engine.pedal(foot || hold); gain = target(); }
+    void prepareToPlay(double rate, int) override { sr = rate; push(); engine.prepare(rate); quietFor = 1e9; wasHeld = hold; engine.pedal(foot || hold); gain = target(); ready = true; }
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout& b) const override { return b.getMainOutputChannelSet() == juce::AudioChannelSet::stereo(); }
     void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
-        juce::ScopedNoDenormals quiet; const int n = audio.getNumSamples(); keys.processNextMidiBuffer(midi, 0, n, true); push(); audio.clear(); if (audio.getNumChannels() < 2 || n == 0) return;
+        juce::ScopedNoDenormals quiet; const int n = audio.getNumSamples(); audio.clear(); if (!ready || audio.getNumChannels() < 2) return; if (n > 0) keys.processNextMidiBuffer(midi, 0, n, true); push();
         double bpm = 120, beat = 0; bool playing = false; if (auto* head = getPlayHead()) if (const auto at = head->getPosition()) { if (const auto b = at->getBpm()) if (*b > 0) bpm = *b; if (const auto q = at->getPpqPosition()) { beat = *q; playing = at->getIsPlaying(); } } engine.clockFrom(bpm, beat, playing); tempo = float(bpm);
         auto *l = audio.getWritePointer(0), *r = audio.getWritePointer(1); int at = 0;
         const bool h = hold; if (h != wasHeld) { wasHeld = h; engine.pedal(foot || h); } const auto stop = [&] { engine.hush(); engine.pedal(foot || hold); quietFor = 0; }; if (panic.exchange(false)) { foot = false; stop(); }
         for (const auto m : midi) {
             const int to = juce::jlimit(at, n, m.samplePosition); play(l + at, r + at, to - at); at = to; const auto e = m.getMessage();
-            if (e.isNoteOn()) { engine.noteOn(e.getNoteNumber(), e.getFloatVelocity()); quietFor = 0; } else if (e.isNoteOff()) engine.noteOff(e.getNoteNumber());
+            if (e.isNoteOn()) { if (asleep()) engine.wake(); engine.noteOn(e.getNoteNumber(), e.getFloatVelocity()); quietFor = 0; } else if (e.isNoteOff()) engine.noteOff(e.getNoteNumber());
             else if (e.isAllSoundOff()) stop(); else if (e.isAllNotesOff()) { engine.allOff(); foot = false; engine.pedal(h); }
             else if (e.isSustainPedalOn() || e.isSustainPedalOff()) { foot = e.isSustainPedalOn(); engine.pedal(foot || h); }
             else if (e.isPitchWheel()) engine.pitchBend(float(e.getPitchWheelValue() - 8192) / (e.getPitchWheelValue() > 8192 ? 8191.0f : 8192.0f)); else if (e.isController() && e.getControllerNumber() == 1) engine.modWheel(float(e.getControllerValue()) / 127.0f); else if (e.isChannelPressure()) engine.pressure(float(e.getChannelPressureValue()) / 127.0f);
         }
-        play(l + at, r + at, n - at);
+        play(l + at, r + at, n - at); if (n == 0) return;
         const float g = target(), step = (g - gain) / float(n); float peak = 0;
         for (int i = 0; i < n; ++i) { gain += step; for (auto* x : { l + i, r + i }) { const float y = *x * gain, a = std::abs(y); *x = a < .8f ? y : std::copysign(.8f + .2f * std::tanh((a - .8f) * 5), y); } peak = juce::jmax(peak, std::abs(l[i])); if ((++tick & 1) == 0) { scope[size_t(scopeAt)] = (l[i] + r[i]) * .5f; scopeAt = (scopeAt + 1) % int(scope.size()); } }
         gain = g; loud = peak; arpLight = value(arp) > .5f && engine.busy() ? engine.arpLight : -1;
     }
+    void processBlockBypassed(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override { processBlock(audio, midi); audio.clear(); loud = 0; }   // still hears keys being let go, so nothing sticks
     juce::AudioProcessorEditor* createEditor() override; bool hasEditor() const override { return true; }
     const String getName() const override { return JucePlugin_Name; } bool acceptsMidi() const override { return true; } bool producesMidi() const override { return false; } double getTailLengthSeconds() const override { return 10; }
-    int getNumPrograms() override { return numSounds; } int getCurrentProgram() override { return sound.load(); } const String getProgramName(int i) override { return juce::isPositiveAndBelow(i, numSounds) ? String(sounds()[size_t(i)].name) : String(); } void changeProgramName(int, const String&) override {}
-    void setCurrentProgram(int i) override { if (juce::isPositiveAndBelow(i, numSounds)) { Scene s = now(); start(s, i); load(s); } }
+    int getNumPrograms() override { return 1; } int getCurrentProgram() override { return 0; } const String getProgramName(int) override { return JucePlugin_Name; } void changeProgramName(int, const String&) override {}
+    void setCurrentProgram(int) override {}   // sounds are picked on the panel. A numbered list in the host would shift every time sounds are added
+    void pick(int i) { if (juce::isPositiveAndBelow(i, numSounds)) { Scene s = now(); start(s, i); load(s); } }
     static void start(Scene& s, int i) { s.sound = i; s.mine = {}; s.trim = levelOf(i); const auto v = valuesOf(i); for (int k = 0; k < count; ++k) if (!isHis(k)) s.v[size_t(k)] = v[size_t(k)]; }
     Scene now() const { Scene s { sound, trim, mine(), {} }; for (int i = 0; i < count; ++i) s.v[size_t(i)] = value(i); return s; }
     void load(const Scene& s, bool his = false) {   // his own four knobs only move for undo and for reopening a song
@@ -80,7 +82,7 @@ public:
         return home.getChildFile("TC").getChildFile(JucePlugin_Name);
        #endif
     }
-    static void write(juce::XmlElement& x, const Scene& s) { x.setAttribute("sound", sounds()[size_t(s.sound)].name); x.setAttribute("trim", double(s.trim)); for (int i = 0; i < count; ++i) x.setAttribute(info[i].id, double(s.v[size_t(i)])); }
+    static void write(juce::XmlElement& x, const Scene& s) { x.setAttribute("made", 1); x.setAttribute("sound", sounds()[size_t(s.sound)].name); x.setAttribute("trim", double(s.trim)); for (int i = 0; i < count; ++i) x.setAttribute(info[i].id, double(s.v[size_t(i)])); }
     static bool read(const juce::XmlElement& x, Scene& s) {   // by name, so sounds can be added or reordered later
         bool known = false; for (int i = 0; i < numSounds; ++i) if (x.getStringAttribute("sound") == sounds()[size_t(i)].name) { start(s, i); known = true; } if (!known) start(s, 0);
         const auto num = [&x](const char* id, float lo, float hi, float& out) { if (x.hasAttribute(id)) { const float v = float(x.getDoubleAttribute(id)); if (std::isfinite(v)) out = juce::jlimit(lo, hi, v); } }; num("trim", .02f, 8, s.trim); for (int i = 0; i < count; ++i) num(info[i].id, info[i].lo, info[i].hi, s.v[size_t(i)]);
@@ -93,8 +95,8 @@ public:
     static String tidy(const String& n) { return n.trim().substring(0, 28).trim(); }
     static juce::File taken(const String& n) { for (auto& s : saved()) if (s.name.equalsIgnoreCase(n)) return s.file; return {}; }
     String save(const String& wanted, bool replace) {   // a name already in use gets a number, unless he chose to replace that sound
-        String name = tidy(wanted); if (name.isEmpty()) return {}; auto file = replace ? taken(name) : juce::File();
-        if (file == juce::File()) { const auto first = name; for (int n = 2; taken(name) != juce::File(); ++n) name = first + " " + String(n); const auto legal = juce::File::createLegalFileName(name).trimCharactersAtStart("."); file = folder().getNonexistentChildFile(legal.isEmpty() ? String("Sound") : legal, ".sound", false); }
+        String name = tidy(wanted); if (name.isEmpty()) return {}; auto file = replace ? taken(wanted.trim()) : juce::File(); if (file != juce::File()) name = wanted.trim();
+        if (file == juce::File()) { const auto first = name; for (int n = 2; taken(name) != juce::File(); ++n) { const auto tail = " " + String(n); name = first.substring(0, 28 - tail.length()).trim() + tail; } const auto legal = juce::File::createLegalFileName(name).trimCharactersAtStart("."); file = folder().getNonexistentChildFile(legal.isEmpty() ? String("Sound") : legal, ".sound", false); }
         juce::XmlElement x("Sound"); x.setAttribute("name", name); write(x, now()); if (!folder().createDirectory() || !x.writeTo(file)) return {}; setMine(name); return name;
     }
     bool rename(const String& old, const String& wanted) {
@@ -115,10 +117,11 @@ public:
 private:
     float target() const { return juce::Decibels::decibelsToGain(value(volume), info[volume].lo); }
     void play(float* l, float* r, int n) {   // once everything has rung out, echoes and all, it costs nothing
-        if (n <= 0 || quietFor > sr * 14) return; engine.render(l, r, n); float pk = 0; for (int i = 0; i < n; ++i) pk = juce::jmax(pk, std::abs(l[i]), std::abs(r[i])); quietFor = engine.silent() && pk < 1e-5f ? quietFor + n : 0;
+        if (n <= 0 || asleep()) return; engine.render(l, r, n); float pk = 0; for (int i = 0; i < n; ++i) pk = juce::jmax(pk, std::abs(l[i]), std::abs(r[i])); quietFor = engine.silent() && pk < 1e-5f ? quietFor + n : 0;
     }
+    bool asleep() const { return quietFor > sr * 14; }
     void push() { if (busy) return; Values v; for (int i = 0; i < count; ++i) v[size_t(i)] = *raw[size_t(i)]; engine.set(v, trim); }   // the panel to the engine
-    juce::CriticalSection nameLock; String mineName; std::array<std::atomic<float>*, size_t(count)> raw {}; std::atomic<bool> busy { false }; Engine engine; bool wasHeld = false, foot = false; double sr = 48000, quietFor = 1e9; float gain = 1; unsigned tick = 0;
+    juce::CriticalSection nameLock; String mineName; std::array<std::atomic<float>*, size_t(count)> raw {}; std::atomic<bool> busy { false }; Engine engine; bool wasHeld = false, foot = false, ready = false; double sr = 48000, quietFor = 1e9; float gain = 1; unsigned tick = 0;
 };
 
 static juce::Font type(float px, bool bold = true) {   // Helvetica comes with every Mac, so it is used from there and never packed into the plugin
@@ -152,13 +155,14 @@ constexpr float knobTop(Look l) { return l == Look::big ? .445f : .365f; } const
 // A knob, a fader or the core. The body is in the picture already; this draws the pointer, the lights and the moving cap, and follows the mouse
 struct Dial final : juce::Slider {
     Dial(const Spot& s, int i, const juce::Image& caps) : spot(s), id(i), sheet(caps) {
-        setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag); setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0); setScrollWheelEnabled(true); setPopupMenuEnabled(false); core = i == rage;
+        setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag); setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0); setScrollWheelEnabled(true); setPopupMenuEnabled(false); core = i == rage; onValueChange = [this] { if (touched && (isMouseOverOrDragging() || held)) touched(); };
         juce::Rectangle<float> r; bool first = true; const auto grow = [&](Pt p) { const juce::Rectangle<float> q(p.x, p.y, .01f, .01f); r = first ? q : r.getUnion(q); first = false; };
         if (core) for (int a = 0; a < 48; ++a) grow(panel.at(coreX + 100 * std::cos(float(a) * .131f), coreY + 100 * std::sin(float(a) * .131f))); else if (s.look == Look::bar) for (float x : { -12.0f, 12.0f }) for (float y : { -36.0f, 30.0f }) for (float z : { 0.0f, .26f }) grow(panel.at(s.x + x, s.y + y, z));
         else { const float a = knobSize(s.look) + 9, side = juce::jmin(a, s.w / 2 + 1); for (float x : { -side, side }) for (float y : { -a, a }) for (float z : { 0.0f, .3f }) grow(panel.at(s.x + x, middle() + y, z)); }
         setBounds(r.expanded(1).getSmallestIntegerContainer());
         if (s.look == Look::bar) strip = [&] { juce::Path p; p.startNewSubPath(panel.at(s.x - 14, s.y - 36, .26f)); for (auto q : { panel.at(s.x + 14.5f, s.y - 36, .26f), panel.at(s.x + 14.5f, s.y + 30), panel.at(s.x - 14, s.y + 30) }) p.lineTo(q); p.closeSubPath(); return p; }();
     }
+    ~Dial() override { if (held && drag) drag(false); }   // the window can close in the middle of a turn
     float middle() const { return core ? coreY : spot.look == Look::big ? spot.y - 2 : spot.y; }
     std::function<void()> touched, remember; std::function<void(bool)> drag; Spot spot; int id; bool core = false, asleep = false;
     bool hitTest(int x, int y) override { if (!core) return true; const auto q = panel.flat({ float(x + getX()), float(y + getY()) }, .1f); return q.getDistanceFrom({ coreX, coreY }) < 86; }
@@ -168,8 +172,9 @@ struct Dial final : juce::Slider {
     void mouseDrag(const juce::MouseEvent& e) override { if (!held) return; const double px = double((e.position.x - from.x) * .6f + (from.y - e.position.y)); from = e.position; was = juce::jlimit(0.0, 1.0, was + px / (core ? 260 : spot.look == Look::bar ? 110 : 170) * (e.mods.isShiftDown() ? .15 : 1)); setValue(proportionOfLengthToValue(was), juce::sendNotificationSync); }
     void mouseUp(const juce::MouseEvent&) override { if (held && drag) drag(false); held = false; repaint(); }
     void mouseDoubleClick(const juce::MouseEvent&) override { if (isDoubleClickReturnEnabled()) { if (drag && !held) drag(true); setValue(getDoubleClickReturnValue(), juce::sendNotificationSync); if (drag && !held) drag(false); was = valueToProportionOfLength(getValue()); } }
-    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { const auto t = juce::Time::getMillisecondCounter(); if (remember && t - lastWheel > 600) remember(); lastWheel = t; Slider::mouseWheelMove(e, w); }   // one undo per scroll
-    void valueChanged() override { if (touched && (isMouseOverOrDragging() || held)) touched(); repaint(); }
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { const auto t = juce::Time::getMillisecondCounter(); if (remember && t - lastWheel > 600) remember(); lastWheel = t; if (getInterval() < 1) { Slider::mouseWheelMove(e, w); return; }
+        swipe += (std::abs(w.deltaX) > std::abs(w.deltaY) ? -w.deltaX : w.deltaY) * (w.isReversed ? -1.0f : 1.0f); if (std::abs(swipe) < .12f) return; if (drag && !held) drag(true); setValue(getValue() + (swipe > 0 ? 1 : -1), juce::sendNotificationSync); if (drag && !held) drag(false); swipe = 0; }   // one undo per scroll
+    void valueChanged() override { repaint(); }
     void paint(juce::Graphics& g) override {
         g.addTransform(juce::AffineTransform::translation(float(-getX()), float(-getY()))); const float v = float(valueToProportionOfLength(getValue())); const bool hot = (isMouseOver() || held) && !asleep; const float cx = core ? coreX : spot.x, cy = middle();
         const auto around = [&](float r, float t, float z) { const float a = juce::degreesToRadians((core ? 130.0f + 280 * t : 135.0f + 270 * t)); return panel.at(cx + r * std::cos(a), cy + r * std::sin(a), z); };
@@ -187,7 +192,7 @@ struct Dial final : juce::Slider {
         const float fat = spot.look == Look::big ? 3.4f : 2.4f; g.setColour(asleep ? juce::Colour(0xff5b6064) : hot ? hotRed : juce::Colour(0xff0b0c0e)); g.drawLine({ a, b }, fat); g.setColour(asleep ? juce::Colour(0xff5b6064) : hot ? hotRed : ice); g.drawLine({ a2, b2 }, fat);
     }
 private:
-    juce::Image sheet; juce::Path strip; Pt from; double was = 0; bool held = false; juce::uint32 lastWheel = 0;
+    juce::Image sheet; juce::Path strip; Pt from; double was = 0; bool held = false; float swipe = 0; juce::uint32 lastWheel = 0;
 };
 
 class Face final : public juce::Component, private juce::Timer {
@@ -254,7 +259,7 @@ public:
     void paintScreen(juce::Graphics& g, juce::Rectangle<float> clip) {
         const auto s = screenShape(); if (!s.getBounds().intersects(clip)) return; juce::Graphics::ScopedSaveState keep(g); g.reduceClipRegion(s); constexpr float z = .162f; const auto left = juce::Justification::centredLeft; const auto& n = sounds()[size_t(p.sound.load())]; const auto m = p.mine(); const bool fresh = m == p.unnamed;
         const auto line = [&](const String& t, float y, float px, juce::Colour c, bool bold = true) { juce::Graphics::ScopedSaveState k2(g); g.addTransform(panel.stand(580, y, z)); g.setColour(c); const auto f = type(px, bold); juce::GlyphArrangement a; a.addFittedText(f, t, -106, -px, 232, px * 2, left, 1, .55f); a.draw(g); };
-        if (naming.isVisible()) { line(renaming.isNotEmpty() ? "NEW NAME, THEN PRESS RETURN" : "NAME IT, THEN PRESS RETURN", 64, 10.5f, dimRed.brighter(.25f)); return; }
+        if (naming.isVisible()) { line(clash ? "THAT NAME IS TAKEN, TRY ANOTHER" : renaming.isNotEmpty() ? "NEW NAME, THEN PRESS RETURN" : "NAME IT, THEN PRESS RETURN", 64, 10.5f, dimRed.brighter(.25f)); return; }
         line((fresh ? "RANDOM, FROM " + String(n.name) : m.isNotEmpty() ? String("MY SOUNDS") : String(n.group) + "   " + String(p.sound.load() + 1) + " / " + String(numSounds)).toUpperCase(), 62, 10.5f, dimRed.brighter(.25f));
         line(title(), 82, 24, glowRed); line(note.isNotEmpty() ? note : m.isNotEmpty() ? (fresh ? String("Press SAVE to keep it") : "Based on " + String(n.name)) : String(n.heard), 104, 12, note.isNotEmpty() ? juce::Colour(0xffffc9cc) : dimRed.brighter(.25f), note.isNotEmpty());
         juce::Path q; const int size = int(p.scope.size()), from = p.scopeAt; int zero = 0; for (int i = 1; i < size / 2; ++i) if (p.scope[size_t((from + i - 1) % size)] < 0 && p.scope[size_t((from + i) % size)] >= 0) { zero = i; break; }
@@ -295,7 +300,7 @@ public:
     // ---- sounds
     std::vector<Scene> all() const { std::vector<Scene> v; Scene s = p.now(); for (int i = 0; i < numSounds; ++i) { DaxProcessor::start(s, i); v.push_back(s); } for (auto& m : DaxProcessor::saved()) v.push_back(m.scene); return v; }
     void step(int by) { const auto a = all(); int at = p.sound; const auto m = p.mine(); for (int i = 0; i < int(a.size()); ++i) if (m.isNotEmpty() && a[size_t(i)].mine == m) at = i; const int n = int(a.size()); choose(a[size_t((at + by + n) % n)]); }
-    void choose(const Scene& s) { finish(false); p.remember(); p.load(s); p.updateHostDisplay(juce::AudioProcessorListener::ChangeDetails().withProgramChanged(true)); note.clear(); repaint(); focus(); }
+    void choose(const Scene& s) { finish(false); p.remember(); p.load(s); p.updateHostDisplay(juce::AudioProcessorListener::ChangeDetails().withNonParameterStateChanged(true)); note.clear(); repaint(); focus(); }
     juce::PopupMenu::Options under(juce::Rectangle<float> r) { return juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(r.toNearestInt())); }
     void choices(int k) {
         const int id = idNamed(spots[k].id); juce::PopupMenu m; m.setLookAndFeel(&menus); for (int i = 0; i <= int(info[id].hi); ++i) m.addItem(1 + i, info[id].names[i], true, i == juce::roundToInt(p.value(id)));
@@ -310,10 +315,10 @@ public:
         const auto m = p.mine(); if (m.isEmpty() || m == p.unnamed || DaxProcessor::taken(m) == juce::File()) { ask(false); return; } juce::PopupMenu q; q.setLookAndFeel(&menus); q.addItem(1, "Save over \"" + m + "\""); q.addItem(2, "Save as a new sound..."); q.addItem(3, "Rename \"" + m + "\"..."); q.addSeparator(); q.addItem(4, "Move \"" + m + "\" to the Trash");
         q.showMenuAsync(under(shape(int(bSave)).getBounds()), [safe = juce::Component::SafePointer<Face>(this), m](int r) { if (!safe) return; auto& pr = safe->p; if (r == 1) safe->say(pr.save(m, true).isNotEmpty() ? "Saved" : "Couldn't save that"); if (r == 2) safe->ask(false); if (r == 3) safe->ask(true); if (r == 4) { const bool gone = DaxProcessor::taken(m).moveToTrash(); if (gone) pr.setMine({}); safe->say(gone ? "Moved to the Trash" : "Couldn't move it"); } safe->repaint(); });
     }
-    void ask(bool rename) { renaming = rename ? p.mine() : String(); naming.setText(rename ? p.mine() : p.mine() == p.unnamed ? String("My Sound") : "My " + title(), false); naming.setVisible(true); naming.toFront(false); if (naming.isShowing()) naming.grabKeyboardFocus(); repaint(); }
+    void ask(bool rename) { clash = false; renaming = rename ? p.mine() : String(); naming.setText(rename ? p.mine() : p.mine() == p.unnamed ? String("My Sound") : "My " + title(), false); naming.setVisible(true); naming.toFront(false); if (naming.isShowing()) naming.grabKeyboardFocus(); repaint(); }
     void finish(bool keep) {
         if (!naming.isVisible()) return; const auto t = naming.getText(); if (!keep) { naming.setVisible(false); note.clear(); repaint(); return; }
-        if (renaming.isNotEmpty()) { if (!p.rename(renaming, t)) { naming.setText("That name is taken", false); naming.selectAll(); return; } naming.setVisible(false); say("Renamed"); } else { const auto as = p.save(t, false); naming.setVisible(false); say(as.isEmpty() ? String("Couldn't save that") : "Saved as " + as); } repaint(); focus();
+        if (renaming.isNotEmpty()) { if (!p.rename(renaming, t)) { clash = true; naming.selectAll(); repaint(); return; } naming.setVisible(false); say("Renamed"); } else { const auto as = p.save(t, false); naming.setVisible(false); say(as.isEmpty() ? String("Couldn't save that") : "Saved as " + as); } repaint(); focus();
     }
     void say(const String& t) { note = t; quietFor = 75; repaint(screenShape().getBounds().getSmallestIntegerContainer()); }
     void focus() { if (isShowing() && !naming.isVisible()) grabKeyboardFocus(); }
@@ -326,7 +331,7 @@ public:
         const bool on = l > .0005f || p.arpLight >= 0; if (on || wasOn) repaint(screenShape().getBounds().getSmallestIntegerContainer()); wasOn = on; if (quietFor > 0 && --quietFor == 0) { note.clear(); repaint(screenShape().getBounds().getSmallestIntegerContainer()); }
     }
     static constexpr int glowSteps = 20; DaxProcessor& p; juce::Image art[artCount]; std::vector<std::unique_ptr<Dial>> dials; std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> links; juce::TextEditor naming; juce::LookAndFeel_V4 menus; String note, renaming;
-    bool wasOn = false, noPast = true; int seen = -1, oct = 0, over = -1, overSwitch = -1, pressed = -1, mouseNote = -1, quietFor = 0, glowStep = 0; unsigned keysDown = 0, switches = 0; float level = 0, turn = 0, wheel = 0; juce::uint32 lastWheel = 0;
+    bool clash = false, wasOn = false, noPast = true; int seen = -1, oct = 0, over = -1, overSwitch = -1, pressed = -1, mouseNote = -1, quietFor = 0, glowStep = 0; unsigned keysDown = 0, switches = 0; float level = 0, turn = 0, wheel = 0; juce::uint32 lastWheel = 0;
 };
 
 class DaxEditor final : public juce::AudioProcessorEditor {

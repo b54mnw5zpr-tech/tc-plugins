@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
-concurrency: daxter
+concurrency: { group: daxter, cancel-in-progress: true }   # a newer version replaces one still being built
 env:
   P: Daxter
 jobs:
@@ -52,7 +52,7 @@ jobs:
         if: always()
         with: { name: 'pictures-${{ matrix.os }}', path: '${{ runner.temp }}/shots', retention-days: 5 }
       - name: Publish to dist
-        if: hashFiles('daxter/release') != ''
+        if: github.ref == 'refs/heads/main' && hashFiles('daxter/release') != ''
         run: |
           set -e
           A=build/${P}_artefacts/Release; T="$RUNNER_TEMP/out"; mkdir -p "$T"
@@ -61,6 +61,7 @@ jobs:
           for try in 1 2 3 4 5; do   # start from the newest every time, so two plugins finishing together never trip over each other
             git fetch -q origin main && git reset -q --hard origin/main
             if [ "$(cat dist/.daxter-build 2>/dev/null)" = "$GITHUB_SHA" ]; then echo "Another Mac already published this version"; exit 0; fi
+            git diff --quiet "$GITHUB_SHA" origin/main -- daxter || { echo "A newer version is on its way"; exit 0; }
             cp "$T"/*.zip dist/; for f in "$P.vst3.zip" "$P.component.zip"; do grep -qx "$f" dist/manifest.txt || echo "$f" >> dist/manifest.txt; done
             echo "$GITHUB_SHA" > dist/.daxter-build; bash share/make-sums.sh
             git add dist && git commit -q -m "Update $P build" && git push -q origin HEAD:main && exit 0; sleep 4

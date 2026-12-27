@@ -45,11 +45,12 @@ public:
         for (int i = 0; i < 2; ++i) { down[i] = Half {}; low[i].tune(140, .6f, osr); cabLow[i].tune(4300, .9f, osr); cabHigh[i].tune(95, .8f, osr); cabMid[i].tune(2300, 1.1f, osr); under[i].tune(120, .6f, sr); tone[i] = 0; } heat = 0;
     }
     void set(const Values& v, float level = 1) { target = v; trimTo = level; }
+    void wake() { cur = held = target; trim = trimTo; gate = 1; swapping = false; fill = chunk; }                                                                    // after a sleep: straight to the current sound, not a glide from the one before
     void pitchBend(float x) { bend = x; } void modWheel(float x) { wheel = x; } void pressure(float x) { press = x; }                      // bend is -1 to 1
     void clockFrom(double bpm, double beat, bool playing) { tempo = float(std::clamp(bpm, 20.0, 400.0)); rolling = playing; if (playing && !(beat < songBeat && songBeat - beat < .01)) songBeat = beat; }   // the engine runs a hair ahead: never step back over a beat it has already played
     int active() const { int n = 0; for (auto& v : voices) n += v.on; return n; } bool silent() const { return active() == 0 && !(arping && keyCount > 0); } bool busy() const { return keyCount > 0; }
     void noteOn(int note, float vel) {
-        for (int i = 0; i < keyCount; ++i) if (keys[i].note == note) { drop(i); break; } if (keyCount == 32) drop(0);
+        arpSwitch(); for (int i = 0; i < keyCount; ++i) if (keys[i].note == note) { drop(i); break; } if (keyCount == 32) drop(0);
         if (arping && pedalDown) { bool any = false; for (int i = 0; i < keyCount; ++i) any |= keys[i].down; if (!any) keyCount = 0; }                 // under HOLD a new chord replaces the old one
         const bool first = keyCount == 0; keys[keyCount++] = { note, vel, true };
         if (!arping) return start(note, vel); if (first) { arpStep = 0; if (!rolling) songBeat = 0; slot = -1; }
@@ -88,15 +89,19 @@ private:
         for (int i = 0; i < 7; ++i) { v->p1[i] = i ? rnd.unit() : 0; v->p2[i] = i ? rnd.unit() : .37f; v->jit[i] = rnd.next(); v->drift[i] = rnd.next(); v->aim[i] = rnd.next(); }
     }
     void stop(int note) {
-        for (auto& v : voices) if (v.on && v.held && v.note == note) { if (target[mode] > .5f && !arping && keyCount > 0) { v.note = keys[keyCount - 1].note; lastNote = float(v.note); return; } letGo(v); }
+        if (arping || (keyCount > 0 && target[mode] < .5f)) { for (auto& v : voices) if (v.on && v.held && v.note == note) letGo(v); return; }
+        if (keyCount == 0) { for (auto& v : voices) if (v.on && v.held) letGo(v); return; }       // no keys, no notes
+        const int last = keys[keyCount - 1].note; Voice* keep = nullptr; for (int pass = 0; pass < 3 && !keep; ++pass) for (auto& v : voices) if (v.on && v.held && !v.dying && (pass == 2 || v.note == (pass ? note : last))) { keep = &v; break; }
+        for (auto& v : voices) if (v.on && v.held && &v != keep) letGo(v);                         // one at a time: back to the last key still down, even if a chord was held when the mode changed
+        if (keep) { keep->note = last; lastNote = float(last); }
     }
     // ---- arpeggiator
     void endArp() { for (int i = 0; i < arpNotes; ++i) stopArp(arpNote[i]); arpNotes = 0; }
     void stopArp(int n) { for (auto& v : voices) if (v.on && v.held && v.note == n) letGo(v); }
     double slotLength() const { return double(beatLengths[std::clamp(int(target[arate] + .5f), 0, 6)]); }
+    void arpSwitch() { if (on(arp) != arping) { arping = on(arp); for (auto& v : voices) if (v.on) letGo(v); arpNotes = 0; slot = -1; arpStep = 0; if (!rolling) songBeat = 0; if (!arping) keyCount = 0; } }
     void arpTick(float dt) {
-        if (on(arp) != arping) { arping = on(arp); for (auto& v : voices) if (v.on) letGo(v); arpNotes = 0; slot = -1; arpStep = 0; if (!rolling) songBeat = 0; if (!arping) keyCount = 0; }
-        songBeat += double(dt) * double(tempo) / 60; if (!arping || keyCount == 0) return;
+        arpSwitch(); songBeat += double(dt) * double(tempo) / 60; if (!arping || keyCount == 0) return;
         const double len = slotLength(), pos = songBeat / len + 1e-6, whole_ = std::floor(pos), part = pos - whole_, late = (std::llround(whole_) & 1) ? double(target[aswing]) * .33 : 0; const long long now = (long long) whole_;
         if (now != slot && part >= late) { slot = now; const auto st = patternStep(int(target[apat] + .5f), int(((now % 16) + 16) % 16)); arpLight = int(((now % 16) + 16) % 16); if (st.on) { hop(st); gateEnd = songBeat + len * double(std::clamp(target[agate], .05f, 1.0f)) * (target[agate] > .98f ? 1.02 : .97); } else if (target[agate] < .98f) endArp(); }
         else if (arpNotes > 0 && songBeat >= gateEnd && target[agate] < .98f) endArp();
@@ -107,7 +112,7 @@ private:
         const float loud = st.accent ? 1.0f : .72f; const int lift = st.oct * 12; int old[8], olds = arpNotes; for (int i = 0; i < olds; ++i) old[i] = arpNote[i]; const bool slide = target[mode] > 1.5f && how != 5;
         if (!slide) endArp(); arpNotes = 0;
         if (how == 5) { const int up = (arpStep++ % oct) * 12 + lift; for (int i = 0; i < keyCount && arpNotes < 6; ++i) if (s[i].note + up < 121) { arpNote[arpNotes++] = s[i].note + up; } for (int i = 0; i < arpNotes; ++i) start(arpNote[i], s[i].vel * loud); return; }
-        for (int o = 0; o < oct; ++o) for (int i = 0; i < keyCount; ++i) if (s[i].note + o * 12 < 121) { n[c] = s[i].note + o * 12; vel[c++] = s[i].vel; } if (c == 0) return;
+        for (int o = 0; o < oct; ++o) for (int i = 0; i < keyCount; ++i) if (s[i].note + o * 12 < 121) { n[c] = s[i].note + o * 12; vel[c++] = s[i].vel; } if (c == 0) { arpNotes = olds; endArp(); return; }
         int k = arpStep++; if (how == 1) k = c - 1 - k % c; else if (how == 2 && c > 1) { k %= 2 * c - 2; if (k >= c) k = 2 * c - 2 - k; } else if (how == 3) k = std::min(c - 1, int(rnd.unit() * float(c))); else k %= c;
         const int note = std::min(120, n[k] + lift); if (slide && gateEnd + .02 < songBeat) for (int i = 0; i < olds; ++i) if (old[i] != note) stopArp(old[i]);
         start(note, std::min(1.0f, vel[k] * loud)); arpNote[0] = note; arpNotes = 1;

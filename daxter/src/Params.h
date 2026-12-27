@@ -1,4 +1,5 @@
 // Every control on Daxter, in one place. Saved songs store the ids: after the first release add new ones at the end, never rename or remove.
+// New ones need version hint 2 or higher in Plugin.cpp (Logic's order depends on it), and adding a choice to a list moves automation written for it.
 #pragma once
 #include <array>
 #include <stddef.h>

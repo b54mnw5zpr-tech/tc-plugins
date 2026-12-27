@@ -21,5 +21,7 @@ target_link_libraries(Daxter PRIVATE DaxArt juce::juce_audio_utils PUBLIC juce::
 option(DAX_TEST "Also build the program that uses the finished plugin by hand" OFF)
 if(DAX_TEST)
   add_executable(dax_test test/plugin_test.cpp)
+  target_include_directories(dax_test PRIVATE $<TARGET_PROPERTY:Daxter,INCLUDE_DIRECTORIES>)
+  target_compile_definitions(dax_test PRIVATE $<TARGET_PROPERTY:Daxter,COMPILE_DEFINITIONS>)
   target_link_libraries(dax_test PRIVATE Daxter DaxArt)
 endif()
