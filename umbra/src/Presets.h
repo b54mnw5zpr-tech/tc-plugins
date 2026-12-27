@@ -4,7 +4,7 @@
 #include "Levels.h"
 #include <initializer_list>
 #include <utility>
-namespace liltc {
+namespace umbra {
 struct Preset { const char *name, *group; std::initializer_list<std::pair<int, float>> set; };
 enum { lfo, env, rnd, touch }; enum { toPitch, toShape, toFilter, toFm, toPan };
 #define CABLE(s, d) cable(s, d)

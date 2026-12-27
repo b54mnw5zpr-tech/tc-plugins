@@ -1,11 +1,11 @@
-// Lil TC's sound engine. Plain C++, no JUCE, so it can be tested on its own.
+// Umbra's sound engine. Plain C++, no JUCE, so it can be tested on its own.
 #pragma once
 #include "Params.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <vector>
-namespace liltc {
+namespace umbra {
 constexpr float twoPi = 6.283185307f;
 struct Random { uint32_t s = 0x9d2c5681; float next() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return float(s) / 2147483648.0f - 1.0f; } };
 

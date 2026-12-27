@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
-using namespace liltc;
+using namespace umbra;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); std::exit(1); } } while (0)
 struct Buf { std::vector<float> l, r; };
 static void run(Engine& e, Buf& b, double s, double sr) { size_t n = size_t(s * sr), o = b.l.size(); b.l.resize(o + n); b.r.resize(o + n); e.render(&b.l[o], &b.r[o], int(n)); }
@@ -15,7 +15,7 @@ static double pitch(const Buf& b, double sr, double lo, double hi) { double best
 static Buf play(int p, double sr = 44100, double hold = 1.5, double tail = 1, float vol = 999) { Engine e; Values v = valuesOf(p); if (vol < 900) v[volume] = vol; e.set(v); e.prepare(sr); Buf b; if (std::string(presets[p].group) == "Bass") e.noteOn(36, .8f); else if (std::string(presets[p].group) == "Leads") e.noteOn(67, .8f); else for (int n : { 48, 55, 60, 64 }) e.noteOn(n, .8f); run(e, b, hold, sr); e.allOff(); run(e, b, tail, sr); return b; }
 int main(int argc, char** argv) {
     const std::string mode = argc > 1 ? argv[1] : "checks";
-    if (mode == "levels") { std::printf("// Made by test/engine_test.cpp so every sound is about equally loud\n#pragma once\nnamespace liltc { inline constexpr float levels[] = {"); for (int i = 0; i < numPresets; ++i) { Buf b = play(i, 44100, 4, .1, 0); std::printf("%s%.1ff", i ? ", " : " ", double(std::clamp(std::min(-15.0f - loud(b, 44100), -1.5f - 20 * std::log10(peak(b))), -30.0f, 11.5f))); } std::puts(" }; }"); return 0; }
+    if (mode == "levels") { std::printf("// Made by test/engine_test.cpp so every sound is about equally loud\n#pragma once\nnamespace umbra { inline constexpr float levels[] = {"); for (int i = 0; i < numPresets; ++i) { Buf b = play(i, 44100, 4, .1, 0); std::printf("%s%.1ff", i ? ", " : " ", double(std::clamp(std::min(-15.0f - loud(b, 44100), -1.5f - 20 * std::log10(peak(b))), -30.0f, 11.5f))); } std::puts(" }; }"); return 0; }
     if (mode == "demo") {
         const double sr = 44100; Buf all; for (int i = 0; i < numPresets; ++i) { Buf b = play(i, sr, 2.2, 1.3); all.l.insert(all.l.end(), b.l.begin(), b.l.end()); all.r.insert(all.r.end(), b.r.begin(), b.r.end()); }
         FILE* f = std::fopen(argv[2], "wb"); auto w = [&](uint32_t v, int n) { std::fwrite(&v, 1, size_t(n), f); }; uint32_t d = uint32_t(all.l.size() * 4); std::fputs("RIFF", f); w(36 + d, 4); std::fputs("WAVEfmt ", f); w(16, 4); w(1, 2); w(2, 2); w(44100, 4); w(176400, 4); w(4, 2); w(16, 2); std::fputs("data", f); w(d, 4);

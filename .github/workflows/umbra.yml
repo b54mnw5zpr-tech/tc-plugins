@@ -1,0 +1,46 @@
+name: Build Umbra for Mac
+on:
+  push:
+    branches: [main]
+    paths: ['umbra/**', '.github/workflows/umbra.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: umbra
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: git clone -q --depth 1 --branch 8.0.10 https://github.com/juce-framework/JUCE "$RUNNER_TEMP/JUCE"
+      - name: Test the sound engine
+        run: |
+          clang++ -O2 -std=c++17 -Iumbra/src umbra/test/engine_test.cpp -o /tmp/t && /tmp/t checks && /tmp/t presets
+      - name: Build
+        run: |
+          cmake -S umbra -B build -G Xcode -DJUCE_DIR="$RUNNER_TEMP/JUCE"
+          cmake --build build --config Release --target Umbra_VST3 Umbra_AU -- -quiet
+      - name: Check
+        run: |
+          set -eo pipefail
+          cd build/Umbra_artefacts/Release
+          for p in "VST3/Umbra.vst3" "AU/Umbra.component"; do
+            codesign --force --deep -s - "$p"; codesign --verify --deep "$p"
+            lipo -archs "$p/Contents/MacOS/Umbra"
+          done
+          mkdir -p ~/Library/Audio/Plug-Ins/Components && cp -R "AU/Umbra.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aumu Umb1 Tcpl | tail -5
+          curl -fsSL -o "$RUNNER_TEMP/pv.zip" https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q "$RUNNER_TEMP/pv.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/pluginval.app/Contents/MacOS/pluginval" --strictness-level 8 --validate-in-process --validate "$PWD/VST3/Umbra.vst3" | tail -15
+      - name: Publish to dist
+        run: |
+          set -e
+          A=build/Umbra_artefacts/Release
+          ditto -c -k --keepParent "$A/VST3/Umbra.vst3" "dist/Umbra.vst3.zip"
+          ditto -c -k --keepParent "$A/AU/Umbra.component" "dist/Umbra.component.zip"
+          for f in "Umbra.vst3.zip" "Umbra.component.zip"; do grep -qx "$f" dist/manifest.txt || echo "$f" >> dist/manifest.txt; done
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist && git commit -m "Update Umbra build" && git pull --rebase -q && git push

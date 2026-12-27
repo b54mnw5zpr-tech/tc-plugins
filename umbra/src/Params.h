@@ -1,8 +1,8 @@
-// Every control on Lil TC, in one place. Saved songs store the ids: add new ones at the end, never rename or remove.
+// Every control on Umbra, in one place. Saved songs store the ids: add new ones at the end, never rename or remove.
 #pragma once
 #include <array>
 #include <cstring>
-namespace liltc {
+namespace umbra {
 enum P { shapeA, shapeB, tuneB, detune, blend, sub, noise, fm, cutoff, reso, envAmt, drive, attack, decay, sustain, release, snap,
          lfoRate, drift, glide, chorus, echo, echoTime, reverb, volume,
          porta, legato, bounce, bounceRate, bounceOct, chaos, fold, ring, crush, patch0, count = patch0 + 20 };
