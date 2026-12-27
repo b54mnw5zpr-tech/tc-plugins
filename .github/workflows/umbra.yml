@@ -9,7 +9,12 @@ permissions:
 concurrency: umbra
 jobs:
   mac:
-    runs-on: macos-15
+    # Any of these can build the same Intel + Apple plugin; the first one done publishes, so one busy queue never holds up an update
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -38,9 +43,12 @@ jobs:
       - name: Publish to dist
         run: |
           set -e
+          git fetch -q origin main
+          if [ "$(git show origin/main:dist/.umbra-build 2>/dev/null)" = "$GITHUB_SHA" ]; then echo "Another Mac already published this version"; exit 0; fi
           A=build/Umbra_artefacts/Release
           ditto -c -k --keepParent "$A/VST3/Umbra.vst3" "dist/Umbra.vst3.zip"
           ditto -c -k --keepParent "$A/AU/Umbra.component" "dist/Umbra.component.zip"
           for f in "Umbra.vst3.zip" "Umbra.component.zip"; do grep -qx "$f" dist/manifest.txt || echo "$f" >> dist/manifest.txt; done
+          echo "$GITHUB_SHA" > dist/.umbra-build
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add dist && git commit -m "Update Umbra build" && git pull --rebase -q && git push

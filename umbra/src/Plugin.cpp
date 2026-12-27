@@ -85,18 +85,57 @@ public:
     void changeProgramName(int, const juce::String&) override {}
     void setCurrentProgram(int i) override {
         if (!juce::isPositiveAndBelow(i, numPresets)) return;
-        program = i; const auto v = valuesOf(i);
-        for (int k = 0; k < count; ++k) { auto* p = state.getParameter(idOf(k)); p->setValueNotifyingHost(p->convertTo0to1(v[size_t(k)])); }
+        program = i; setMine({}); load(valuesOf(i));
     }
-    void getStateInformation(juce::MemoryBlock& d) override { if (auto x = state.copyState().createXml()) { x->setAttribute("preset", getProgramName(program)); copyXmlToBinary(*x, d); } }
+    // His own sounds: one small file each, in the standard Mac preset folder, so plugin updates never touch them
+    struct Saved { juce::String name; Values values; juce::File file; };
+    static juce::File folder() {
+        const auto home = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
+       #if JUCE_MAC
+        return home.getChildFile("Audio/Presets/TC/Umbra");
+       #else
+        return home.getChildFile("TC/Umbra");
+       #endif
+    }
+    static std::vector<Saved> saved() {
+        std::vector<Saved> all;
+        for (const auto& f : folder().findChildFiles(juce::File::findFiles, false, "*.umbra")) if (const auto x = juce::parseXML(f); x && x->hasTagName("UmbraSound")) {
+            Saved s { x->getStringAttribute("name", f.getFileNameWithoutExtension()), initial(), f };
+            for (int i = 0; i < count; ++i) { const float lo = i < patch0 ? info[i].lo : -1.0f, hi = i < patch0 ? info[i].hi : 1.0f, v = float(x->getDoubleAttribute(idOf(i), double(s.values[size_t(i)]))); if (std::isfinite(v)) s.values[size_t(i)] = juce::jlimit(lo, hi, v); }
+            all.push_back(s);
+        }
+        std::sort(all.begin(), all.end(), [](const Saved& a, const Saved& b) { return a.name.compareNatural(b.name) < 0; });
+        return all;
+    }
+    // Saving under the name of the sound that is open updates it; any other taken name gets a number, so nothing is ever overwritten by accident
+    juce::String save(juce::String wanted) {
+        wanted = wanted.trim().substring(0, 28).trim(); if (wanted.isEmpty()) return {};
+        const auto all = saved(); const auto open = mine(); juce::String name = wanted; juce::File file;
+        auto find = [&all](const juce::String& n) { for (auto& s : all) if (s.name.equalsIgnoreCase(n)) return s.file; return juce::File(); };
+        if (open.isNotEmpty() && wanted.equalsIgnoreCase(open)) file = find(open);
+        if (file == juce::File()) {
+            for (int n = 2; find(name) != juce::File(); ++n) name = wanted + " " + juce::String(n);
+            const auto legal = juce::File::createLegalFileName(name).trimCharactersAtStart("."); file = folder().getNonexistentChildFile(legal.isEmpty() ? juce::String("Sound") : legal, ".umbra", false);
+        }
+        juce::XmlElement x("UmbraSound"); x.setAttribute("name", name); for (int i = 0; i < count; ++i) x.setAttribute(idOf(i), double(value(i)));
+        if (!folder().createDirectory() || !x.writeTo(file)) return {};
+        setMine(name); return name;
+    }
+    void open(const Saved& s) { setMine(s.name); load(s.values); }
+    juce::String mine() const { const juce::ScopedLock l(nameLock); return mineName; }
+    void setMine(const juce::String& n) { const juce::ScopedLock l(nameLock); mineName = n; }
+    void getStateInformation(juce::MemoryBlock& d) override { if (auto x = state.copyState().createXml()) { x->setAttribute("preset", getProgramName(program)); x->setAttribute("mine", mine()); copyXmlToBinary(*x, d); } }
     void setStateInformation(const void* d, int n) override {
         auto x = getXmlFromBinary(d, n); if (!x || !x->hasTagName(state.state.getType())) return;
         for (int i = 0; i < numPresets; ++i) if (x->getStringAttribute("preset") == presets[i].name) program = i;   // by name, so presets can be reordered later
+        setMine(x->getStringAttribute("mine"));
         state.replaceState(juce::ValueTree::fromXml(*x));
     }
     float value(int i) const { return *raw[size_t(i)]; }
     juce::AudioProcessorValueTreeState state;
 private:
+    void load(const Values& v) { for (int k = 0; k < count; ++k) { auto* p = state.getParameter(idOf(k)); p->setValueNotifyingHost(p->convertTo0to1(v[size_t(k)])); } }
+    juce::CriticalSection nameLock; juce::String mineName;
     void push() { Values v; for (size_t i = 0; i < count; ++i) v[i] = *raw[i]; engine.set(v); }
     Engine engine; std::array<std::atomic<float>*, count> raw {}; std::atomic<int> program { 0 };
 };
@@ -193,8 +232,17 @@ private:
     UmbraProcessor& p; std::function<void(int)> touched; int held = -1, pulling = -1; float start = 0; juce::Point<float> mouse;
 };
 
+struct Pill final : juce::Button {
+    Pill() : Button("Save") {}
+    void paintButton(juce::Graphics& g, bool over, bool down) override {
+        const auto b = getLocalBounds().toFloat().reduced(1); g.setColour(juce::Colour(over || down ? 0xffb4f53c : 0xffffffff).withAlpha(over ? 1.0f : 0.8f)); g.fillRoundedRectangle(b, b.getHeight() / 2);
+        g.setColour(ink); g.setFont(type(12)); g.drawText(getButtonText(), b, juce::Justification::centred);
+    }
+};
+
 class UmbraEditor final : public juce::AudioProcessorEditor, juce::Timer {
 public:
+    friend struct SaveTest;
     explicit UmbraEditor(UmbraProcessor& pr) : AudioProcessorEditor(pr), p(pr), bay(pr, [this](int i) { say(i); }) {
         skin = juce::ImageCache::getFromMemory(BinaryData::skin_jpg, BinaryData::skin_jpgSize);
         for (size_t i = 0; i < patch0; ++i) {
@@ -207,38 +255,54 @@ public:
             links[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.state, idOf(id), k);
             k.setBounds(juce::Rectangle<int>(spots[i].size + 10, spots[i].size + 10).withCentre({ spots[i].x, spots[i].y }));
         }
-        addAndMakeVisible(bay); bay.setBounds(0, 0, 920, 722); bay.toBack(); setSize(920, 722); startTimerHz(24);
+        addAndMakeVisible(saveButton); saveButton.setBounds(640, 269, 56, 26); saveButton.onClick = [this] { if (naming.isVisible()) finish(true); else ask(); };
+        addChildComponent(naming); naming.setBounds(318, 262, 284, 40); naming.setFont(type(26, true, -0.03f)); naming.setJustification(juce::Justification::centred); naming.setInputRestrictions(28); naming.setSelectAllWhenFocused(true);
+        naming.setColour(juce::TextEditor::backgroundColourId, juce::Colours::white); naming.setColour(juce::TextEditor::textColourId, ink); naming.setColour(juce::TextEditor::outlineColourId, ink.withAlpha(0.3f)); naming.setColour(juce::TextEditor::focusedOutlineColourId, juce::Colour(0xffa6f000));
+        naming.setColour(juce::TextEditor::highlightColourId, juce::Colour(0xffb4f53c)); naming.setColour(juce::TextEditor::highlightedTextColourId, ink); naming.setColour(juce::CaretComponent::caretColourId, ink); naming.onReturnKey = [this] { finish(true); }; naming.onEscapeKey = [this] { finish(false); };
+        library = UmbraProcessor::saved(); addAndMakeVisible(bay); bay.setBounds(0, 0, 920, 722); bay.toBack(); setSize(920, 722); startTimerHz(24);
         menuLook.setColour(juce::PopupMenu::backgroundColourId, juce::Colour(0xfffbfbff)); menuLook.setColour(juce::PopupMenu::textColourId, ink); menuLook.setColour(juce::PopupMenu::headerTextColourId, juce::Colour(0xff5068d8));
         menuLook.setColour(juce::PopupMenu::highlightedBackgroundColourId, juce::Colour(0xffb4f53c)); menuLook.setColour(juce::PopupMenu::highlightedTextColourId, ink); menuLook.setDefaultSansSerifTypeface(type(14).getTypefacePtr());
     }
     void paint(juce::Graphics& g) override {
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.drawImage(skin, getLocalBounds().toFloat());
-        const int i = p.getCurrentProgram(); const juce::String name(presets[i].name), number(i + 1);
+        const int i = current(); const bool his = p.mine().isNotEmpty(); const juce::String name = his ? p.mine() : juce::String(presets[p.getCurrentProgram()].name), number(i + 1);
         float size = 40; const float wide = juce::GlyphArrangement::getStringWidth(type(size, true, -0.045f), name); if (wide > 268) size *= 268 / wide;
         const auto big = type(size, true, -0.045f), small = type(size * 0.36f); const float w = juce::GlyphArrangement::getStringWidth(big, name), all = w + 3 + juce::GlyphArrangement::getStringWidth(small, number), x = 460 - all / 2;
         g.setColour(ink); juce::GlyphArrangement text; text.addLineOfText(big, name, x, 294); text.addLineOfText(small, number, x + w + 3, 294 - size * 0.42f);
-        const juce::String under = note.isNotEmpty() ? note : juce::String(presets[i].group); const auto line = type(13, false); text.addLineOfText(line, under, 460 - juce::GlyphArrangement::getStringWidth(line, under) / 2, 317); text.draw(g);
+        const juce::String under = note.isNotEmpty() ? note : his ? juce::String("My sounds") : juce::String(presets[p.getCurrentProgram()].group); const auto line = type(13, false); text.addLineOfText(line, under, 460 - juce::GlyphArrangement::getStringWidth(line, under) / 2, 317); text.draw(g);
         for (float side : { -1.0f, 1.0f }) { juce::Path t; t.startNewSubPath(460 + side * 160, 276); t.lineTo(460 + side * 166, 282); t.lineTo(460 + side * 160, 288); g.strokePath(t, { 2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded }); }
     }
     void mouseDown(const juce::MouseEvent& e) override {
         if (!juce::Rectangle<int>(280, 256, 360, 48).contains(e.getPosition())) return;
-        const int now = p.getCurrentProgram();
-        if (e.x < 318) return choose((now + numPresets - 1) % numPresets);
-        if (e.x > 602) return choose((now + 1) % numPresets);
-        juce::PopupMenu menu; menu.setLookAndFeel(&menuLook); juce::StringArray groups; for (auto& q : presets) groups.addIfNotAlreadyThere(q.group);
+        library = UmbraProcessor::saved(); const int now = current(), all = numPresets + int(library.size());
+        if (e.x < 318) return choose((now + all - 1) % all);
+        if (e.x > 602) return choose((now + 1) % all);
+        juce::PopupMenu menu; menu.setLookAndFeel(&menuLook); 
+        if (!library.empty()) { menu.addSectionHeader("My sounds"); for (int i = 0; i < int(library.size()); ++i) menu.addItem(numPresets + i + 1, library[size_t(i)].name, true, numPresets + i == now); if (p.mine().isNotEmpty() && now >= numPresets) { menu.addSeparator(); menu.addItem(9999, "Move \"" + p.mine() + "\" to the Trash"); } menu.addColumnBreak(); }
+        juce::StringArray groups; for (auto& q : presets) groups.addIfNotAlreadyThere(q.group);
         for (auto& name : groups) { menu.addSectionHeader(name); for (int i = 0; i < numPresets; ++i) if (name == presets[i].group) menu.addItem(i + 1, presets[i].name, true, i == now); if (name == groups[groups.size() / 2 - 1]) menu.addColumnBreak(); }
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(juce::Rectangle<int>(318, 256, 284, 48))),
-            [safe = juce::Component::SafePointer<UmbraEditor>(this)](int r) { if (safe && r > 0) safe->choose(r - 1); });
+            [safe = juce::Component::SafePointer<UmbraEditor>(this)](int r) { if (safe && r == 9999) safe->bin(); else if (safe && r > 0) safe->choose(r - 1); });
     }
 private:
-    void choose(int i) { p.setCurrentProgram(i); p.updateHostDisplay(juce::AudioProcessorListener::ChangeDetails().withProgramChanged(true)); note.clear(); repaint(); }
-    void say(int i) { note = i < 0 ? juce::String("Drag this to a jack on the right") : nameOf(i) + "  " + show(i, p.value(i)) + (i >= patch0 ? "   Double-click to unplug" : ""); quietFor = 48; repaint(290, 256, 340, 70); }
+    // factory sounds come first, then his own
+    int current() const { const auto m = p.mine(); if (m.isNotEmpty()) for (size_t i = 0; i < library.size(); ++i) if (library[i].name == m) return numPresets + int(i); return p.getCurrentProgram(); }
+    void ask() { naming.setText(p.mine().isNotEmpty() ? p.mine() : "My " + juce::String(presets[p.getCurrentProgram()].name), false); naming.setVisible(true); naming.toFront(true); naming.selectAll(); saveButton.setButtonText("Done"); tell("Name it, then press Enter", 100000); }
+    void finish(bool keep) {
+        if (!naming.isVisible()) return;
+        const auto name = keep ? p.save(naming.getText()) : juce::String(); naming.setVisible(false); saveButton.setButtonText("Save"); library = UmbraProcessor::saved(); repaint();
+        tell(!keep ? "Not saved" : name.isEmpty() ? "Couldn't save that" : "Saved to My sounds", 96);
+    }
+    void bin() { const auto i = current() - numPresets; if (i < 0) return; const bool gone = library[size_t(i)].file.moveToTrash(); if (gone) p.setMine({}); library = UmbraProcessor::saved(); repaint(); tell(gone ? "Moved to the Trash" : "Couldn't move it", 96); }
+    void tell(const juce::String& t, int ticks) { note = t; quietFor = ticks; repaint(290, 256, 340, 70); }
+    void choose(int i) { finish(false); if (i < numPresets) p.setCurrentProgram(i); else if (i - numPresets < int(library.size())) p.open(library[size_t(i - numPresets)]); p.updateHostDisplay(juce::AudioProcessorListener::ChangeDetails().withProgramChanged(true)); note.clear(); repaint(); }
+    void say(int i) { if (naming.isVisible()) return; note = i < 0 ? juce::String("Drag this to a jack on the right") : nameOf(i) + "  " + show(i, p.value(i)) + (i >= patch0 ? "   Double-click to unplug" : ""); quietFor = 48; repaint(290, 256, 340, 70); }
     void timerCallback() override {
-        float sum = float(p.getCurrentProgram()) * 100; for (int i = patch0; i < count; ++i) sum += p.value(i) * float(i);
+        float sum = float(p.getCurrentProgram()) * 100 + float(p.mine().hashCode() % 1000); for (int i = patch0; i < count; ++i) sum += p.value(i) * float(i);
         if (!juce::exactlyEqual(sum, last)) { last = sum; repaint(); }
         if (quietFor > 0 && --quietFor == 0) { note.clear(); repaint(290, 256, 340, 70); }
     }
-    UmbraProcessor& p; juce::LookAndFeel_V4 menuLook; juce::Image skin; std::array<Knob, patch0> knobs; std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, patch0> links; std::array<std::unique_ptr<Switch>, patch0> switches; std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>, patch0> presses; PatchBay bay;
+    UmbraProcessor& p; std::vector<UmbraProcessor::Saved> library; Pill saveButton; juce::TextEditor naming; juce::LookAndFeel_V4 menuLook; juce::Image skin; std::array<Knob, patch0> knobs; std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, patch0> links; std::array<std::unique_ptr<Switch>, patch0> switches; std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>, patch0> presses; PatchBay bay;
     juce::String note; int quietFor = 0; float last = -1;
 };
 juce::AudioProcessorEditor* UmbraProcessor::createEditor() { return new UmbraEditor(*this); }
