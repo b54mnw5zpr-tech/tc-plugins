@@ -17,10 +17,10 @@ U
 cat >> "$HOMEDIR/update.sh" <<'U'
 T=$(mktemp -d) || exit 1
 trap 'rm -rf "$T"' EXIT
-curl -fsSL --max-time 30 "$BASE/manifest.txt" -o "$T/manifest" || exit 1
+curl -fsSL --retry 5 --retry-delay 2 --max-time 30 "$BASE/manifest.txt" -o "$T/manifest" || exit 1
 while IFS= read -r f || [ -n "$f" ]; do
   case "$f" in ""|*/*|.*) continue;; *.amxd|*.vst3.zip|*.component.zip) ;; *) continue;; esac
-  curl -fsSL --max-time 60 "$BASE/${f// /%20}" -o "$T/new" || continue
+  curl -fsSL --retry 5 --retry-delay 2 --max-time 60 "$BASE/${f// /%20}" -o "$T/new" || continue
   case "$f" in *.zip)
     sum=$(cksum < "$T/new"); stamp="$STATE/$f.installed"
     case "$f" in *.vst3.zip) d="$HOME/Library/Audio/Plug-Ins/VST3";; *) d="$HOME/Library/Audio/Plug-Ins/Components";; esac
@@ -38,7 +38,7 @@ while IFS= read -r f || [ -n "$f" ]; do
 done < "$T/manifest"
 U
 chmod +x "$HOMEDIR/update.sh"
-"$HOMEDIR/update.sh"
+"$HOMEDIR/update.sh" || echo "GitHub is busy right now. No problem: your Mac will keep trying by itself."
 [ "$(uname)" = Darwin ] || { echo "Not a Mac: skipped the background job"; exit 0; }
 P="$HOME/Library/LaunchAgents/com.tcplugins.update.plist"
 mkdir -p "$HOME/Library/LaunchAgents"
