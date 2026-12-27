@@ -25,7 +25,8 @@ jobs:
         run: |
           set -e
           for t in synth drum panel; do clang++ -O2 -std=c++17 moonfloor/test/${t}_test.cpp -o /tmp/$t & done; wait
-          /tmp/synth; /tmp/drum; /tmp/panel 0 24 & a=$!; /tmp/panel 8 24 & b=$!; /tmp/panel 16 24; wait $a; wait $b
+          /tmp/synth; /tmp/drum
+          seq 0 11 | xargs -P 3 -I{} /tmp/panel {} 12   # every sound, not a sample of them
       - name: Build
         run: |
           cmake -S moonfloor -B build -G Xcode -DJUCE_DIR="$RUNNER_TEMP/JUCE"

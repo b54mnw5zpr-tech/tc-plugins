@@ -40,23 +40,23 @@ inline Panel panelOf(const Instrument& n) {
 }
 // The sound with the panel moved from b (where the sound put it) to v (where it is now). Layers keep their relationship to each other.
 inline void turned(const Instrument& base, const Panel& b, const Panel& v, Instrument& out) {
-    out = base; auto by = [&](int i) { return v[size_t(i)] - b[size_t(i)]; }; auto times = [&](int i) { return v[size_t(i)] / std::max(1e-4f, b[size_t(i)]); }; auto moved = [&](int i) { return std::abs(by(i)) > 1e-4f * (info[i].hi - info[i].lo) * .5f; }; auto pick = [&](int i) { return int(std::lround(v[size_t(i)])); }; auto u = [](float x) { return std::clamp(x, 0.0f, 1.0f); };
+    out = base; auto by = [&](int i) { return v[size_t(i)] - b[size_t(i)]; }; auto times = [&](int i) { return v[size_t(i)] / std::max(1e-4f, b[size_t(i)]); }; auto moved = [&](int i) { return std::abs(by(i)) > 1e-4f * (info[i].hi - info[i].lo) * .5f; }; auto pick = [&](int i) { return int(std::lround(v[size_t(i)])); }; auto add = [&](float x, int i) { return x > 1 ? x * times(i) : std::clamp(x + by(i), 0.0f, 1.0f); };   // a sound hotter than the knob's top keeps its heat, and the knob still sweeps it down to nothing
     const float bright = moved(cutoff) ? times(cutoff) : 1;
     for (auto& l : out.layers) {
         if (moved(lfoRate)) l.vibRate *= times(lfoRate); l.vib = std::max(0.0f, l.vib + by(lfoDepth)); l.vibLate = std::max(0.0f, l.vibLate + by(lfoDelay));
-        if (moved(hpf)) l.hp = std::clamp(l.hp * times(hpf), 20.0f, 4000.0f); l.drive = u(l.drive + by(drive)); l.wah = u(l.wah + by(wah)); l.speaker = u(l.speaker + by(cab)); l.feel = u(l.feel + by(touch));
-        if (moved(aa)) l.a = std::max(.0003f, l.a + by(aa)); if (moved(ar)) l.r = std::max(.005f, l.r * times(ar)); l.s = u(l.s + by(as));
+        if (moved(hpf)) l.hp = std::clamp(l.hp * times(hpf), 20.0f, 4000.0f); l.drive = add(l.drive, drive); l.wah = add(l.wah, wah); l.speaker = add(l.speaker, cab); l.feel = add(l.feel, touch);
+        if (moved(aa)) l.a = std::max(.0003f, l.a + by(aa)); if (moved(ar)) l.r = std::max(.005f, l.r * times(ar)); l.s = add(l.s, as);
         if (moved(ad)) { l.d = std::clamp(l.d * times(ad), .01f, 30.0f); l.ring = std::clamp(l.ring * times(ad), .02f, 30.0f); if (l.kind == Fm) for (auto& o : l.op) o.decay = std::clamp(o.decay * times(ad), .01f, 30.0f); }
         l.bright = std::clamp(l.bright * bright, 60.0f, 18000.0f); if (l.kind == Fm) for (int i = l.wiring == 1 ? 1 : l.wiring == 3 ? 3 : 1; i < 4; i += l.wiring == 1 ? 2 : 1) l.op[i].level = std::min(2.5f, l.op[i].level * std::pow(bright, .6f));
         if (l.kind != Circuit) continue;
         if (pick(wave1) != int(b[wave1])) l.w1 = pick(wave1); if (pick(wave2) != int(b[wave2])) l.w2 = pick(wave2); if (pick(type_) != int(b[type_])) l.filter = pick(type_); if ((v[sync_] > .5f) != (b[sync_] > .5f)) l.sync = v[sync_] > .5f;
-        l.pw = std::clamp(l.pw + by(pw), .05f, .95f); l.pwm = u(l.pwm + by(pwm)); l.semi2 += float(std::lround(by(range2))); l.cents2 += by(fine2); l.mix2 = u(l.mix2 + by(mix2)); l.sub = u(l.sub + by(sub)); l.noise = u(l.noise + by(noise)); l.vibCut = u(l.vibCut + by(lfoCut)); if (moved(xmod)) l.cross = u(l.cross + by(xmod)); if (moved(air)) l.breath = u(l.breath + by(air));
-        l.cut = std::clamp(l.cut * bright, 25.0f, 18000.0f); l.res = u(l.res + by(res)); l.env += by(fenv); l.key = u(l.key + by(fkey));
-        if (pick(players) != int(b[players])) l.players = std::clamp(l.players + pick(players) - int(b[players]), 1, 7); l.spread = std::max(0.0f, l.spread + by(detune)); l.wide = u(l.wide + by(width));
-        if (moved(fa)) l.fa = std::max(.001f, l.fa + by(fa)); if (moved(fd)) l.fd = std::max(.01f, l.fd * times(fd)); l.fs = u(l.fs + by(fs)); if (moved(fr)) l.fr = std::max(.01f, l.fr * times(fr));
+        l.pw = std::clamp(l.pw + by(pw), .05f, .95f); l.pwm = add(l.pwm, pwm); l.semi2 += float(std::lround(by(range2))); l.cents2 += by(fine2); l.mix2 = add(l.mix2, mix2); l.sub = add(l.sub, sub); l.noise = add(l.noise, noise); l.vibCut = add(l.vibCut, lfoCut); if (moved(xmod)) l.cross = add(l.cross, xmod); if (moved(air)) l.breath = add(l.breath, air);
+        l.cut = std::clamp(l.cut * bright, 25.0f, 18000.0f); l.res = add(l.res, res); l.env += by(fenv); l.key = add(l.key, fkey);
+        if (pick(players) != int(b[players])) l.players = std::clamp(l.players + pick(players) - int(b[players]), 1, 7); l.spread = std::max(0.0f, l.spread + by(detune)); l.wide = add(l.wide, width);
+        if (moved(fa)) l.fa = std::max(.001f, l.fa + by(fa)); if (moved(fd)) l.fd = std::max(.01f, l.fd * times(fd)); l.fs = add(l.fs, fs); if (moved(fr)) l.fr = std::max(.01f, l.fr * times(fr));
     }
     out.glide = std::max(0.0f, out.glide + by(glide)); if ((v[mono] > .5f) != (b[mono] > .5f)) out.mono = v[mono] > .5f;
-    out.chorus = u(out.chorus + by(chorus)); out.pan = u(out.pan + by(trem)); out.echo = u(out.echo + by(echo)); out.echoTime = v[time_]; out.plate = u(out.plate + by(plate)); out.plateTime = v[size_];
+    out.chorus = add(out.chorus, chorus); out.pan = add(out.pan, trem); out.echo = add(out.echo, echo); out.echoTime = v[time_]; out.plate = add(out.plate, plate); out.plateTime = v[size_];
 }
 enum PadId { pSound, pTune, pDecay, pTone, pLevel, pPan, padCount };
 struct PadInfo { const char* id; const char* name; float lo, hi, mid, start; Unit unit; };
