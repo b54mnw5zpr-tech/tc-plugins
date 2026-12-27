@@ -48,6 +48,7 @@ jobs:
           A=build/Umbra_artefacts/Release
           ditto -c -k --keepParent "$A/VST3/Umbra.vst3" "dist/Umbra.vst3.zip"
           ditto -c -k --keepParent "$A/AU/Umbra.component" "dist/Umbra.component.zip"
+          bash share/make-zip.sh
           for f in "Umbra.vst3.zip" "Umbra.component.zip"; do grep -qx "$f" dist/manifest.txt || echo "$f" >> dist/manifest.txt; done
           echo "$GITHUB_SHA" > dist/.umbra-build
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

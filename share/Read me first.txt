@@ -1,0 +1,15 @@
+UMBRA  -  a synth for Mac (macOS 10.15 or newer, macOS 11 or newer on Apple chips)
+
+TO INSTALL
+1. Double-click "Install Umbra".
+2. Your Mac will block it the first time, because it was downloaded from the internet
+   and isn't registered with Apple. Close that message (don't move it to the Trash).
+3. Open System Settings (or System Preferences) > Privacy & Security, scroll down,
+   and click "Open Anyway" next to "Install Umbra". This allows this one file only.
+   On older Macs you can also right-click "Install Umbra", choose Open, then Open again.
+4. If it asks to use your Downloads folder, click OK. Wait for "Done!".
+5. Quit your music app all the way (Cmd + Q), open it again, and search for Umbra.
+
+NOT SHOWING UP IN ABLETON?
+Settings > Plug-Ins: turn on "Use Audio Units v2" and "Use VST3 Plug-In System Folders",
+then click Rescan.

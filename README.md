@@ -8,6 +8,14 @@ A warm, weird, drive-heavy synth with 50 sounds. Free, for Mac.
 
 **You need** a Mac on macOS 10.15 or newer (macOS 11 or newer on Apple chips), and a music app that loads VST3 or Audio Unit plugins, like Ableton Live or Logic.
 
+### [⬇ Download Umbra for Mac](https://github.com/b54mnw5zpr-tech/tc-plugins/raw/main/dist/Umbra-Mac.zip)
+
+1. Open the zip and double-click **Install Umbra**.
+2. Your Mac blocks it the first time, because it isn't registered with Apple. Close that message, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. This allows that one file only.
+3. When it says **Done**, quit your music app all the way (Cmd + Q), open it again, and search for **Umbra**.
+
+### Or install with one line
+
 1. Open **Terminal** (press Cmd + Space, type Terminal, press Return).
 2. Copy this line, paste it in, and press Return:
 
@@ -20,11 +28,11 @@ A warm, weird, drive-heavy synth with 50 sounds. Free, for Mac.
 
 **Not showing up in Ableton?** Go to Settings > Plug-Ins, turn on **Use Audio Units v2** and **Use VST3 Plug-In System Folders**, then click **Rescan**.
 
-**To update**, run the same line again. Sounds you saved yourself are kept.
+**To update**, download it or run the line again. Sounds you saved yourself are kept.
 
 **To remove it**, delete `Umbra.vst3` and `Umbra.component` from the `VST3` and `Components` folders in `~/Library/Audio/Plug-Ins`.
 
-The line runs [this short script](get-umbra.sh). It only adds Umbra to your own plug-in folders, and nothing keeps running afterwards.
+The one line runs [this short script](get-umbra.sh). It only adds Umbra to your own plug-in folders, and nothing keeps running afterwards.
 
 ## Inside this project
 
