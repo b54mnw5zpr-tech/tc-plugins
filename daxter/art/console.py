@@ -6,6 +6,8 @@ sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));from layout import
 LOOKS3={
  'ember':dict(tilt=47,paint='#a9ab92',pm=(.5,0),deck='#a9ab92',wood=('#3a1a0d','#8a4a26'),knob='#0c0c0d',cap='#17181a',mark='#e9e6da',ink='#23241d',glow='#ff5a14',crt='#ffb066',lit='#ff8a3c',btn='#d8d5c2',key='#ece8dc',sharp='#121212',room='#0d0c0c',core='tangle',cam=(-15,37,16.6),grain=1),
  'heart':dict(tilt=24,paint='#e4e1d8',pm=(.5,0),deck='#e4e1d8',wood=('#5a3418','#b97a42'),knob='#e9e6de',cap='#c9c9c6',mark='#1b1b1b',ink='#2b2a27',glow='#ffc27a',crt='#4dffa8',lit='#4dffa8',btn='#f3f0e6',key='#f4f1ea',sharp='#17181b',room='#3b3d40',core='gold',cam=(15,38,18.6),grain=1),
+ 'hoodwood':dict(hood=1,face=('#b98a55','#ecca98'),tilt=80,paint='#3b7ba8',pm=(.5,0),deck='#3b7ba8',wood=None,soft=1,knob='#d9d5ca',cap='#e6e3da',mark='#17171a',ink='#2a1c10',glow='#ff1d2e',crt='#ff6a70',lit='#ff2d3c',btn='#e6e2d6',key='#ece8de',sharp='#15161a',room='#1a1b1e',core='liquid',cam=(-18,22,18.1),grain=1),
+ 'hoodmetal':dict(hood=1,face='#aeb4ba',tilt=80,paint='#2f6f9f',pm=(.34,.75),deck='#2a6592',wood=None,knob='#0b0b0d',cap='#2f6f9f',mark='#e8edf2',ink='#101418',glow='#ff1d2e',crt='#ff5560',lit='#ff2d3c',btn='#c3c8cd',key='#b9bcc0',sharp='#1d5684',room='#cfc4b2',core='liquid',cam=(-18,22,18.1),grain=0),
  'navi':dict(tilt=52,paint='#5a2aa0',pm=(.36,.55),deck='#4c2089',wood=('#3a1a0d','#87482a'),knob='#0e0c12',cap='#c9c8d2',mark='#17151c',ink='#efe9dc',glow='#ffab3d',crt='#ffb14a',lit='#f0a040',btn='#a39d98',key='#ece6da',sharp='#0c0a0d',room='#c9bfae',core='tangle',cam=(15,33,16.8),grain=0),
  'cobalt':dict(tilt=63,paint='#2f6f9f',pm=(.34,.75),deck='#2a6592',wood=None,knob='#0b0b0d',cap='#c8ccd0',mark='#0b0b0d',ink='#dcebf5',glow='#ff1d2e',crt='#ff5560',lit='#ff2d3c',btn='#c3c8cd',key='#b9bcc0',sharp='#1d5684',room='#cfc4b2',core='liquid',cam=(-13,32,16.6),grain=0)}
 import importlib.util
@@ -31,7 +33,11 @@ PAINT=mat('paint',L['paint'],L['pm'][0],L['pm'][1],grain=L['grain']);DECK=mat('d
 KNOB=mat('knob',L['knob'],.32,0,.4);CAP=mat('cap',L['cap'],.22,1 if L['cap'][1]>'a' else .1);MARK=mat('mark',L['mark'],.4);INK=mat('ink',L['ink'],.6);DARK=mat('dark','#070708',.5);STEEL=mat('steel','#b9bcc0',.25,1);BRASS=mat('brass','#c89a52',.24,1);KEY=mat('key',L['key'],.3 if L['wood'] else .32,0 if L['wood'] else .9,.3);SHARP=mat('sharp',L['sharp'],.25,0 if L['wood'] else .6,.5);BTN=mat('btn',L['btn'],.4);LIT=mat('lit',L['lit'],.4,emit=2.4);CRT=mat('crt',L['crt'],.4,emit=3);TUBE=mat('tube','#050706',.06,0,1);SHELL=glass((.97,.98,1,1))
 W0=wood(*L['wood'],0) if L['wood'] else PAINT;W1=wood(*L['wood'],1) if L['wood'] else mat('end','#0f1012',.35,.3)
 def empty(rot,loc=(0,0,0),rz=0):e=bpy.data.objects.new('e',None);e.rotation_euler=(math.radians(rot),0,math.radians(rz));e.location=loc;sc.collection.objects.link(e);return e
-PANEL=empty(L['tilt']);DK=empty(3);WORLD=empty(0);cur=PANEL
+HOOD='hood' in L;BLUE=name in('cobalt','hoodwood','hoodmetal');SOFT=bool(L['wood']) or 'soft' in L;PANEL=empty(L['tilt'],(0,1.0,1.62) if HOOD else (0,0,0))
+if HOOD:FACE=wood(*L['face'],0) if L['face'].__class__ is tuple else mat('face',L['face'],.36,.9)
+else:FACE=PAINT
+if SOFT and HOOD:KEY=mat('key2',L['key'],.3,0,.3);SHARP=mat('sharp2',L['sharp'],.25,0,.5)
+DK=empty(3);WORLD=empty(0);cur=PANEL
 def use(f):
     global cur;cur=f
 def link(o,m):sc.collection.objects.link(o);o.parent=cur;o.data.materials.append(m);return o
@@ -75,7 +81,7 @@ def grille(cx,cy,r,s=8):
 def dome(x,y,r,z=0):   # RAGE: the thing under the glass
     R=r/P;e=r/58;cyl(x,y,r+27*e,-.02,.07,KNOB if L['wood'] else STEEL,.03,96);pts=[]
     for i in range(288):t=2*math.pi*i/288;q=(r+21*e)*(1-.02*(1 if (i//3)%2 else 0));pts.append((x+q*math.cos(t),y+q*math.sin(t)))
-    shape(pts,.05,.24,.03,BRASS if name not in('cobalt','navi') else CAP);cyl(x,y,r+4*e,.05,.262,DARK,.004,96);a=math.radians(-40);shape([(x+q*math.cos(a)+s*math.sin(a),y+q*math.sin(a)-s*math.cos(a)) for q,s in((r+7*e,-2.4),(r+19*e,-2.4),(r+19*e,2.4),(r+7*e,2.4))],.23,.25,.002,LIT)
+    shape(pts,.05,.24,.03,BRASS if not BLUE and not NAVI else CAP);cyl(x,y,r+4*e,.05,.262,DARK,.004,96);a=math.radians(-40);shape([(x+q*math.cos(a)+s*math.sin(a),y+q*math.sin(a)-s*math.cos(a)) for q,s in((r+7*e,-2.4),(r+19*e,-2.4),(r+19*e,2.4),(r+7*e,2.4))],.23,.25,.002,LIT)
     for i in range(31):q=math.radians(130+280*i/30);f=5 if i%5 else 9;line([(x+(r+32*e)*math.cos(q),y+(r+32*e)*math.sin(q)),(x+(r+(32+f)*e)*math.cos(q),y+(r+(32+f)*e)*math.sin(q))],.003,.006,INK)
     ball(x,y,.14,R,SHELL);G=mat('core',L['glow'],.3,emit=7)
     if L['core']=='tangle':   # one long ember, wound up on itself
@@ -96,7 +102,7 @@ def tube(cx,cy,w,h,n=5,words=('Outro Solo','SYNTH GOD LEADS','17 / 116')):
     if words:text(cx-w*.86,cy-h*.30,words[0],21*f,CRT,z,'LEFT');text(cx-w*.86,cy+h*.12,words[1],8.4*f,CRT,z,'LEFT');text(cx-w*.86,cy+h*.46,words[2],8.4*f,CRT,z,'LEFT')
     a,b=(cx+w*.12,cx+w*.86) if words else (cx-w*.8,cx+w*.8);line([(a+(b-a)*i/160,cy+h*.6*math.tanh(2.4*math.sin(i*.16)*math.sin(i*.021+.4)+.8*math.sin(i*.43))) for i in range(161)],z,.011,CRT)
 # ---- the control panel
-T=L['tilt'];use(PANEL);box(28,24,1252,484,-.35,0,5,.02,PAINT)
+T=L['tilt'];use(PANEL);box(28,24,1252,484,-.35,0,5,.02,FACE)
 for x in(46,640,1234):
     for y in(32,478):screw(x,y) if x!=640 or y<100 else None
 def rule(pts):line(pts,.002,.0055,INK)
@@ -151,7 +157,13 @@ if NAVI:use(PANEL);text(640,142,'NAVI',11,INK,sp=2.2);use(DK)
 for x in(46,1234):screw(x,780)
 # ---- the body
 use(WORLD);c,s=math.cos(math.radians(T)),math.sin(math.radians(T));top=lambda d,n=0:(d*c-n*s,d*s+n*c)
-if L['wood']:
+if HOOD:   # a deep hood around the panel, on a pedestal, over a long key bed
+    side([(-3.42,-.8),(-3.42,-.22),(-.02,-.035),(3.1,-.03),(3.1,-.8)],-6.62,6.62,.05,DECK);side([(1.25,-.1),(1.25,1.52),(2.7,1.52),(2.7,-.1)],-3.3,3.3,.05,PAINT);use(empty(90,(0,1.25,0)));text(640,411,'DAXTER',17,mat('logo','#e6eef4',.5),.006,sp=2.2)
+    use(PANEL);box(6,16,1274,496,-.62,-.37,0.5,.01,DARK)
+    for a in(-6.46,6.24):side([(-.14,-1.5),(-.14,.42),(4.78,1.15),(4.78,-2.1)],a,a+.22,.035,PAINT)
+    side([(4.62,-2.1),(4.62,1.12),(4.79,1.15),(4.79,-2.1)],-6.45,6.45,.035,PAINT);side([(-.15,-1.5),(-.15,.42),(.01,.44),(.01,-1.5)],-6.45,6.45,.035,PAINT);use(WORLD)
+    ln=bpy.data.lights.new('in','AREA');ln.shape='RECTANGLE';ln.size=11.6;ln.size_y=.25;ln.energy=60;ln.color=(1,.9,.8);o=bpy.data.objects.new('in',ln);o.parent=PANEL;o.location=(0,4.55,.95);o.rotation_euler=(math.radians(-62),0,0);sc.collection.objects.link(o)
+elif L['wood']:
     pr=[(-3.26,-.78),(-3.26,.10),(-.25,.32),top(.35,.34),top(4.72,.34),(top(4.72,.34)[0]+(.9 if T>30 else 2.6),top(4.72,.34)[1]),(top(4.72)[0]+(1.3 if T>30 else 2.9),-.78)];side(pr,-6.52,-6.13,.07,W1);side(pr,6.13,6.52,.07,W1);side([(-3.24,-.78),(-3.24,-.22),(-3.07,-.22),(-3.07,-.78)],-6.12,6.12,.03,W0)
     if T>30:q=top(4.66,.10);side([(q[0]-.16,q[1]-.1),(q[0]-.02,q[1]+.22),(q[0]+1.0,q[1]+.22),(q[0]+1.0,q[1]-.1)],-6.12,6.12,.04,W0)
 else:
@@ -162,13 +174,13 @@ if name=='heart':   # a head on a neck, turned towards you, with the round pictu
     side([(q[0]+.7,q[1]-.05),(q[0]+.7,q[1]+.6),(q[0]+1.9,q[1]+.6),(q[0]+1.9,q[1]-.05)],-3.6,-2.0,.05,W1);h=empty(78,(-2.8,q[1]*0+q[0]+.35,q[1]+.5),-9);use(h);HY=0
     bx=lambda x0,y0,x1,y1,z0,z1,r,b,m:poly([((x-640)/P,(-y)/P) for x,y in rr(x0,y0,x1,y1,r)],z0,z1,b,m,5)
     bx(400,-330,880,0,-2.0,.0,150,.10,W0);bx(418,-314,862,-16,-.2,.05,136,.03,PAINT);tube(640,-172,150,104,3);use(WORLD)
-fl={'ember':-.8,'heart':-.8,'cobalt':-1.32,'navi':-.8}[name];me=bpy.data.meshes.new('f');pts=[(-60,-40,fl),(60,-40,fl)]+[p for i in range(13) for p in((-60,11+7*math.sin(i/12*math.pi/2),fl+7-7*math.cos(i/12*math.pi/2)),(60,11+7*math.sin(i/12*math.pi/2),fl+7-7*math.cos(i/12*math.pi/2)))]+[(-60,18,60),(60,18,60)];me.from_pydata(pts,[],[(i*2,i*2+1,i*2+3,i*2+2) for i in range(len(pts)//2-1)]);[setattr(f,'use_smooth',True) for f in me.polygons];link(bpy.data.objects.new('f',me),mat('room',L['room'],.65))
+fl={'ember':-.8,'heart':-.8,'cobalt':-1.32,'navi':-.8,'hoodwood':-.82,'hoodmetal':-.82}[name];me=bpy.data.meshes.new('f');pts=[(-60,-40,fl),(60,-40,fl)]+[p for i in range(13) for p in((-60,11+7*math.sin(i/12*math.pi/2),fl+7-7*math.cos(i/12*math.pi/2)),(60,11+7*math.sin(i/12*math.pi/2),fl+7-7*math.cos(i/12*math.pi/2)))]+[(-60,18,60),(60,18,60)];me.from_pydata(pts,[],[(i*2,i*2+1,i*2+3,i*2+2) for i in range(len(pts)//2-1)]);[setattr(f,'use_smooth',True) for f in me.polygons];link(bpy.data.objects.new('f',me),mat('room',L['room'],.65))
 # ---- light and lens
 def area(loc,at,sx,sy,e,c=(1,1,1)):
     l=bpy.data.lights.new('a','AREA');l.shape='RECTANGLE';l.size=sx;l.size_y=sy;l.energy=e;l.color=c;o=bpy.data.objects.new('a',l);o.location=loc;o.rotation_euler=(Vector(at)-Vector(loc)).to_track_quat('-Z','Y').to_euler();sc.collection.objects.link(o)
-dim={'ember':.8,'heart':1.0,'cobalt':1.35,'navi':1.3}[name]
+dim={'ember':.8,'heart':1.0,'cobalt':1.35,'navi':1.3,'hoodwood':1.0,'hoodmetal':1.35}[name]
 area((-9,-4,9),(0,1,1),5,5,1150*dim,(1,.95,.88));area((8,3,9),(0,1,1),7,2,520*dim,(.85,.92,1));area((0,-9,5),(0,0,1),10,2,190*dim)
 w=bpy.data.worlds.new('w');sc.world=w;w.use_nodes=True;w.node_tree.nodes['Background'].inputs[0].default_value=(.3,.32,.36,1);w.node_tree.nodes['Background'].inputs[1].default_value=.35*dim
-yaw,pit,dist=L['cam'];aim=Vector({'ember':(.05,.25,.95),'heart':(.15,1.35,1.5),'cobalt':(.0,-.1,1.1),'navi':(-.05,.1,1.0)}[name]);ya,pi_=math.radians(yaw),math.radians(pit);d=Vector((math.sin(ya)*math.cos(pi_),-math.cos(ya)*math.cos(pi_),math.sin(pi_)))
+yaw,pit,dist=L['cam'];aim=Vector({'ember':(.05,.25,.95),'heart':(.15,1.35,1.5),'cobalt':(.0,-.1,1.1),'navi':(-.05,.1,1.0),'hoodwood':(.12,0,2.2),'hoodmetal':(.12,0,2.2)}[name]);ya,pi_=math.radians(yaw),math.radians(pit);d=Vector((math.sin(ya)*math.cos(pi_),-math.cos(ya)*math.cos(pi_),math.sin(pi_)))
 cam=bpy.data.cameras.new('c');cam.lens=38;co=bpy.data.objects.new('c',cam);co.location=aim+d*dist;co.rotation_euler=(-d).to_track_quat('-Z','Y').to_euler();sc.collection.objects.link(co);sc.camera=co
 sc.render.image_settings.file_format='PNG';sc.render.image_settings.color_mode='RGB';sc.render.filepath=out;bpy.ops.render.render(write_still=True)
