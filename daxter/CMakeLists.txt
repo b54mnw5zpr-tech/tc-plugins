@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.22)
+set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "")
+set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
+project(Daxter VERSION 1.0.0 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(JUCE_DIR "" CACHE PATH "JUCE 8 checkout")
+add_subdirectory(${JUCE_DIR} juce EXCLUDE_FROM_ALL)
+set(FORMATS VST3)
+if(APPLE)
+  list(APPEND FORMATS AU)
+endif()
+# The two codes and the bundle id identify the plugin inside saved projects: never change them after the first release.
+juce_add_plugin(Daxter COMPANY_NAME "TC" BUNDLE_ID com.tcplugins.daxter
+  PLUGIN_MANUFACTURER_CODE Tcpl PLUGIN_CODE Dax1 FORMATS ${FORMATS} PRODUCT_NAME "Daxter"
+  IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE VST3_CATEGORIES Instrument Synth AU_MAIN_TYPE kAudioUnitType_MusicDevice)
+juce_add_binary_data(DaxArt SOURCES art/base.jpg art/lit.jpg art/hot.jpg art/hotmask.png art/fader.jpg art/spin.jpg)
+target_sources(Daxter PRIVATE src/Plugin.cpp)
+target_compile_definitions(Daxter PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+target_link_libraries(Daxter PRIVATE DaxArt juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)

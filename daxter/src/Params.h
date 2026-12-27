@@ -1,6 +1,7 @@
 // Every control on Daxter, in one place. Saved songs store the ids: after the first release add new ones at the end, never rename or remove.
 #pragma once
 #include <array>
+#include <stddef.h>
 namespace dax {
 enum P { w1, t1, s1, v1, w2, t2, f2, s2, v2, sub, noise, sync, fm, ring, players, detune, spread, mode, glide, bendr,
          ftype, cutoff, reso, fenv, fkey, bite, fa, fd, fs, fr, aa, ad, as_, ar, penv, ptime,

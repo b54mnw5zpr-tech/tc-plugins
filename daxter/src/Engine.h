@@ -46,7 +46,7 @@ public:
     }
     void set(const Values& v, float level = 1) { target = v; trimTo = level; }
     void pitchBend(float x) { bend = x; } void modWheel(float x) { wheel = x; } void pressure(float x) { press = x; }                      // bend is -1 to 1
-    void clockFrom(double bpm, double beat, bool playing) { tempo = float(std::clamp(bpm, 20.0, 400.0)); rolling = playing; if (playing) songBeat = beat; }
+    void clockFrom(double bpm, double beat, bool playing) { tempo = float(std::clamp(bpm, 20.0, 400.0)); rolling = playing; if (playing && !(beat < songBeat && songBeat - beat < .01)) songBeat = beat; }   // the engine runs a hair ahead: never step back over a beat it has already played
     int active() const { int n = 0; for (auto& v : voices) n += v.on; return n; } bool silent() const { return active() == 0 && !(arping && keyCount > 0); } bool busy() const { return keyCount > 0; }
     void noteOn(int note, float vel) {
         for (int i = 0; i < keyCount; ++i) if (keys[i].note == note) { drop(i); break; } if (keyCount == 32) drop(0);

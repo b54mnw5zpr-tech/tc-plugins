@@ -12,7 +12,7 @@ LOOKS3={
  'cobalt':dict(tilt=63,paint='#2f6f9f',pm=(.34,.75),deck='#2a6592',wood=None,knob='#0b0b0d',cap='#c8ccd0',mark='#0b0b0d',ink='#dcebf5',glow='#ff1d2e',crt='#ff5560',lit='#ff2d3c',btn='#c3c8cd',key='#b9bcc0',sharp='#1d5684',room='#cfc4b2',core='liquid',cam=(-13,32,16.6),grain=0)}
 import importlib.util
 _s=importlib.util.spec_from_file_location('nl',os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../navi/art/layout.py'));NL=importlib.util.module_from_spec(_s);_s.loader.exec_module(NL)
-name,scale,samples,out=sys.argv[1],float(sys.argv[2]),int(sys.argv[3]),sys.argv[4];L=LOOKS3[name];random.seed(7);NAVI=name=='navi'
+name,scale,samples,out=sys.argv[1],float(sys.argv[2]),int(sys.argv[3]),sys.argv[4];L=LOOKS3[name];random.seed(7);NAVI=name=='navi';PLUG='plugin' in sys.argv[5:];BTNS=[];KEYSW=[];KEYSB=[];CAPS=[];ORB=[];LAMPS=[]
 if NAVI:SEC=[];place=lambda:[]
 bpy.ops.wm.read_factory_settings(use_empty=True);sc=bpy.context.scene;sc.render.engine='CYCLES';sc.cycles.device='CPU';sc.cycles.samples=samples;sc.cycles.use_denoising=True;sc.cycles.max_bounces=6;sc.cycles.transparent_max_bounces=10;sc.cycles.caustics_reflective=False;sc.cycles.caustics_refractive=False
 sc.render.resolution_x=int(1600*scale);sc.render.resolution_y=int(1060*scale);sc.view_settings.view_transform='AgX';sc.view_settings.look='AgX - Medium High Contrast'
@@ -37,6 +37,7 @@ HOOD='hood' in L;BLUE=name in('cobalt','hoodwood','hoodmetal');SOFT=bool(L['wood
 if HOOD:FACE=wood(*L['face'],0) if L['face'].__class__ is tuple else mat('face',L['face'],.36,.9)
 else:FACE=PAINT
 if SOFT and HOOD:KEY=mat('key2',L['key'],.3,0,.3);SHARP=mat('sharp2',L['sharp'],.25,0,.5)
+if name=='cobalt':KEY=mat('keyw','#f1f1ee',.28,0,.5);SHARP=mat('sharpb',L['paint'],.24,.6,.5)   # white keys, and the black ones in the body's own blue
 DK=empty(3);WORLD=empty(0);cur=PANEL
 def use(f):
     global cur;cur=f
@@ -63,6 +64,7 @@ def line(pts,z,rad,m):
     return link(bpy.data.objects.new('l',c),m)
 FB=bpy.data.fonts.load(os.popen("fc-match -f '%{file}' 'Nimbus Sans:bold'").read().replace('.t1','.otf'));FR=bpy.data.fonts.load(os.popen("fc-match -f '%{file}' 'Nimbus Sans'").read().replace('.t1','.otf'))
 def text(x,y,s,px,m,z=.004,al='CENTER',f=None,sp=1):
+    if PLUG:return
     c=bpy.data.curves.new('t','FONT');c.body=s;c.font=f or FB;c.size=px/P*1.36;c.align_x=al;c.align_y='CENTER';c.space_character=sp;o=bpy.data.objects.new('t',c);o.location=(X(x),Y(y),z);return link(o,m)
 def ball(x,y,z,r,m,sub=5):
     bpy.ops.mesh.primitive_ico_sphere_add(radius=r,subdivisions=sub,location=(X(x),Y(y),z));o=bpy.context.object;o.parent=cur;o.data.materials.append(m)
@@ -72,7 +74,7 @@ def screw(x,y):cyl(x,y,5,-.01,.02,STEEL,.008,24);cyl(x,y,2.2,.018,.022,DARK,.001
 def knob(x,y,r):
     cyl(x,y,r+3,-.01,.03,KNOB,.012);pts=[]
     for i in range(108):t=2*math.pi*i/108;q=r*(1-.045*(1 if (i//3)%2 else 0));pts.append((x+q*math.cos(t),y+q*math.sin(t)))
-    h=.34 if r<20 else .42;shape(pts,.02,h,.03,KNOB);cyl(x,y,r*.74,h-.03,h+.02,CAP,.012);a=math.radians(random.uniform(135,405));shape([(x+q*math.cos(a)+s*math.sin(a),y+q*math.sin(a)-s*math.cos(a)) for q,s in((r*.25,-1.3),(r*.97,-1.3),(r*.97,1.3),(r*.25,1.3))],h+.015,h+.028,.002,MARK if L['cap'][1]<'a' or r>20 else DARK)
+    h=.34 if r<20 else .42;shape(pts,.02,h,.03,KNOB);cyl(x,y,r*.74,h-.03,h+.02,CAP,.012);a=math.radians(random.uniform(135,405));PLUG or shape([(x+q*math.cos(a)+s*math.sin(a),y+q*math.sin(a)-s*math.cos(a)) for q,s in((r*.25,-1.3),(r*.97,-1.3),(r*.97,1.3),(r*.25,1.3))],h+.015,h+.028,.002,MARK if L['cap'][1]<'a' or r>20 else DARK)
 def grille(cx,cy,r,s=8):
     for i in range(-20,21):
         for j in range(-20,21):
@@ -81,7 +83,7 @@ def grille(cx,cy,r,s=8):
 def dome(x,y,r,z=0):   # RAGE: the thing under the glass
     R=r/P;e=r/58;cyl(x,y,r+27*e,-.02,.07,KNOB if L['wood'] else STEEL,.03,96);pts=[]
     for i in range(288):t=2*math.pi*i/288;q=(r+21*e)*(1-.02*(1 if (i//3)%2 else 0));pts.append((x+q*math.cos(t),y+q*math.sin(t)))
-    shape(pts,.05,.24,.03,BRASS if not BLUE and not NAVI else CAP);cyl(x,y,r+4*e,.05,.262,DARK,.004,96);a=math.radians(-40);shape([(x+q*math.cos(a)+s*math.sin(a),y+q*math.sin(a)-s*math.cos(a)) for q,s in((r+7*e,-2.4),(r+19*e,-2.4),(r+19*e,2.4),(r+7*e,2.4))],.23,.25,.002,LIT)
+    shape(pts,.05,.24,.03,BRASS if not BLUE and not NAVI else CAP);cyl(x,y,r+4*e,.05,.262,DARK,.004,96);a=math.radians(-40);PLUG or shape([(x+q*math.cos(a)+s*math.sin(a),y+q*math.sin(a)-s*math.cos(a)) for q,s in((r+7*e,-2.4),(r+19*e,-2.4),(r+19*e,2.4),(r+7*e,2.4))],.23,.25,.002,LIT)
     for i in range(31):q=math.radians(130+280*i/30);f=5 if i%5 else 9;line([(x+(r+32*e)*math.cos(q),y+(r+32*e)*math.sin(q)),(x+(r+(32+f)*e)*math.cos(q),y+(r+(32+f)*e)*math.sin(q))],.003,.006,INK)
     ball(x,y,.14,R,SHELL);G=mat('core',L['glow'],.3,emit=7)
     if L['core']=='tangle':   # one long ember, wound up on itself
@@ -92,22 +94,22 @@ def dome(x,y,r,z=0):   # RAGE: the thing under the glass
             link(bpy.data.objects.new('w',c),G if w==1 else mat('wire','#b4602a',.25,1))
         ball(x,y,.2,R*.24,mat('seed',L['glow'],.3,emit=16),4)
     else:
-        o=ball(x,y,.18,R*.68,BRASS if L['core']=='gold' else mat('liquid','#a00812',.08,.7,1),6);tx=bpy.data.textures.new('d','CLOUDS' if L['core']=='gold' else 'STUCCI');tx.noise_scale=.17 if L['core']=='gold' else .42;md=o.modifiers.new('d','DISPLACE');md.texture=tx;md.strength=.34 if L['core']=='gold' else .5;md.mid_level=.5
-    use_=bpy.data.lights.new('p','POINT');use_.energy=(26 if L['core']!='tangle' else 14)*e*e;use_.color=rgb(L['glow'])[:3];use_.shadow_soft_size=.06
+        o=ball(x,y,.18,R*.68,BRASS if L['core']=='gold' else mat('liquid','#a00812',.08,.7,1),6);tx=bpy.data.textures.new('d','CLOUDS' if L['core']=='gold' else 'STUCCI');tx.noise_scale=.17 if L['core']=='gold' else .42;md=o.modifiers.new('d','DISPLACE');md.texture=tx;md.strength=.34 if L['core']=='gold' else .5;md.mid_level=.5;ORB.append(o)
+    use_=bpy.data.lights.new('p','POINT');LAMPS.append(use_);use_.energy=(26 if L['core']!='tangle' else 14)*e*e;use_.color=rgb(L['glow'])[:3];use_.shadow_soft_size=.06
     for q in(.6,2.7,4.8):
         o=bpy.data.objects.new('p',use_);o.location=(X(x)+R*.8*math.cos(q),Y(y)+R*.8*math.sin(q),.32);o.parent=cur;sc.collection.objects.link(o)
 def tube(cx,cy,w,h,n=5,words=('Outro Solo','SYNTH GOD LEADS','17 / 116')):
     shape(tubeform(cx,cy,w+13,h+13,n),-.02,.13,.05,PAINT if L['wood'] else STEEL,5);shape(tubeform(cx,cy,w+3,h+3,n),.0,.142,.004,DARK);shape(tubeform(cx,cy,w,h,n),.05,.155,.05,TUBE,6);z=.162
     f=w/190
     if words:text(cx-w*.86,cy-h*.30,words[0],21*f,CRT,z,'LEFT');text(cx-w*.86,cy+h*.12,words[1],8.4*f,CRT,z,'LEFT');text(cx-w*.86,cy+h*.46,words[2],8.4*f,CRT,z,'LEFT')
-    a,b=(cx+w*.12,cx+w*.86) if words else (cx-w*.8,cx+w*.8);line([(a+(b-a)*i/160,cy+h*.6*math.tanh(2.4*math.sin(i*.16)*math.sin(i*.021+.4)+.8*math.sin(i*.43))) for i in range(161)],z,.011,CRT)
+    a,b=(cx+w*.12,cx+w*.86) if words else (cx-w*.8,cx+w*.8);PLUG or line([(a+(b-a)*i/160,cy+h*.6*math.tanh(2.4*math.sin(i*.16)*math.sin(i*.021+.4)+.8*math.sin(i*.43))) for i in range(161)],z,.011,CRT)
 # ---- the control panel
 T=L['tilt'];use(PANEL);box(28,24,1252,484,-.35,0,5,.02,FACE)
 for x in(46,640,1234):
     for y in(32,478):screw(x,y) if x!=640 or y<100 else None
 def rule(pts):line(pts,.002,.0055,INK)
 for n,row,x0,x1,l in SEC:   # engraved lines, running through each group and into the core
-    y=ROWS[row][0]+12;text(x0+12+TITLE.get(n,0),y,n,8.6,INK,al='LEFT');w=len(n)*6.3+20+TITLE.get(n,0)
+    y=ROWS[row][0]+12;text(x0+12+TITLE.get(n,0),y,n,8.6,INK,al='LEFT');w=len(n)*(7.5 if PLUG else 6.3)+20+TITLE.get(n,0)
     if x0+w<x1-6:rule([(x0+w,y),(x1-6,y)])
 for p in place():
     x,y,k=p['x'],p['y'],p['kind'];text(x,y+36,p['label'],7.2,INK)
@@ -116,8 +118,8 @@ for p in place():
         for i in range(11):q=math.radians(135+27*i);cyl(x+(r+8)*math.cos(q),y-(0 if k=='knob' else 2)+(r+8)*math.sin(q),.95,-.01,.003,INK,.001,8)
     elif k=='window':
         w=min(p['w']-8,56)/2;box(x-w,y-11,x+w,y+11,-.02,.03,4,.01,DARK);text(x,y,dict(amode='UP DN',arate='1/16',apat='GALLOP',mode='SLIDE',w1='SAW',w2='TEETH',ftype='LOW 24',lwave='FALL',dtype='FUZZ',etime='1/8D')[p['id']],7.6,CRT,.033)
-    elif k=='toggle':box(x-12,y-12,x+12,y+12,-.02,.012,3,.004,DARK);box(x-10,y-10,x+10,y+10,0,.09,2.5,.02,LIT if p['id']!='sync' else BTN)
-    elif k=='bar':box(x-1.8,y-30,x+1.8,y+24,-.02,.006,1.5,.001,DARK);v=y-24+random.random()*40;box(x-8,v-6,x+8,v+6,.01,.24,2,.03,KNOB);box(x-7,v-.9,x+7,v+.9,.23,.246,.5,.002,MARK)
+    elif k=='toggle':box(x-12,y-12,x+12,y+12,-.02,.012,3,.004,DARK);BTNS.append(box(x-10,y-10,x+10,y+10,0,.09,2.5,.02,LIT if p['id']!='sync' and not PLUG else BTN))
+    elif k=='bar':box(x-1.8,y-30,x+1.8,y+24,-.02,.006,1.5,.001,DARK);v=y+16 if PLUG else y-24+random.random()*40;CAPS+=[box(x-8,v-6,x+8,v+6,.01,.24,2,.03,KNOB),box(x-7,v-.9,x+7,v+.9,.23,.246,.5,.002,STEEL)]
 if not NAVI:dome(CORE[0],CORE[1]+2,58)
 if name=='heart':grille(520,88,34);grille(760,88,34);text(640,80,'DAXTER',17,INK,sp=1.5)
 elif not NAVI:tube(640,88,192,42)
@@ -146,10 +148,10 @@ if NAVI:   # the same workshop, Navi's own controls: strings along the top, blac
 # ---- the key deck
 use(DK);box(28,488,1252,804,-.5,0,5,.02,DECK)
 from layout import BTN as BT
-for id,b0,b1,lab in ([q[:4] for q in NL.BTN] if NAVI else BT):box(b0-2,493,b1+2,517,-.02,.012,4,.004,DARK);box(b0,495,b1,515,0,.10,3,.025,LIT if id==('synth' if NAVI else 'hold') else BTN);text((b0+b1)/2,505,lab,7.6,DARK,.104)
+for id,b0,b1,lab in ([q[:4] for q in NL.BTN] if NAVI else BT):box(b0-2,493,b1+2,517,-.02,.012,4,.004,DARK);BTNS.append(box(b0,495,b1,515,0,.10,3,.025,LIT if id==('synth' if NAVI else 'hold') and not PLUG else BTN));text((b0+b1)/2,505,lab,7.6,DARK,.104)
 x0,y0,x1,y1=KEYS;SH=14;box(x0-6,y0-6+SH,x1+6,812,-.4,.006,3,.003,DARK)
-for q in whites():box(q[0]+.9,q[1]+SH,q[2]-.9,808,-.25,.05,3,.03,KEY)
-for q in blacks():box(q[0],q[1]+SH,q[2],q[3]+SH,-.1,.23,2,.05,SHARP)
+for q in whites():KEYSW.append(box(q[0]+.9,q[1]+SH,q[2]-.9,808,-.25,.14 if PLUG else .05,3,.03,KEY))
+for q in blacks():KEYSB.append(box(q[0],q[1]+SH,q[2],q[3]+SH,-.1,.33 if PLUG else .23,2,.05,SHARP))
 for sx in(62,1218):
     for i in range(3):cyl(sx,560+i*26,4,-.02,.02,STEEL,.006,20);cyl(sx,560+i*26,2.4,.0,.024,DARK,.001,16)
 if name in('ember','cobalt'):text(640,506,'DAXTER',11,INK,sp=2.2)
@@ -183,4 +185,5 @@ area((-9,-4,9),(0,1,1),5,5,1150*dim,(1,.95,.88));area((8,3,9),(0,1,1),7,2,520*di
 w=bpy.data.worlds.new('w');sc.world=w;w.use_nodes=True;w.node_tree.nodes['Background'].inputs[0].default_value=(.3,.32,.36,1);w.node_tree.nodes['Background'].inputs[1].default_value=.35*dim
 yaw,pit,dist=L['cam'];aim=Vector({'ember':(.05,.25,.95),'heart':(.15,1.35,1.5),'cobalt':(.0,-.1,1.1),'navi':(-.05,.1,1.0),'hoodwood':(.12,0,2.2),'hoodmetal':(.12,0,2.2)}[name]);ya,pi_=math.radians(yaw),math.radians(pit);d=Vector((math.sin(ya)*math.cos(pi_),-math.cos(ya)*math.cos(pi_),math.sin(pi_)))
 cam=bpy.data.cameras.new('c');cam.lens=38;co=bpy.data.objects.new('c',cam);co.location=aim+d*dist;co.rotation_euler=(-d).to_track_quat('-Z','Y').to_euler();sc.collection.objects.link(co);sc.camera=co
+if PLUG:exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'layers.py')).read());sys.exit()
 sc.render.image_settings.file_format='PNG';sc.render.image_settings.color_mode='RGB';sc.render.filepath=out;bpy.ops.render.render(write_still=True)

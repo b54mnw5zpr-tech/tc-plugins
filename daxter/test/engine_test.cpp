@@ -1,4 +1,4 @@
-// Plays every sound and measures it: loud enough, not clipping, in tune, dies away, cheap. "levels" writes src/Levels.h, "list" prints all
+// Plays every sound and measures it: loud enough, not clipping, in tune, dies away, cheap. "levels part parts" measures them, numbered; test/levels.sh writes src/Levels.h, "list" prints all
 #include "fast.h"
 #include "../src/Engine.h"
 #include "../src/Sounds.h"
@@ -17,10 +17,9 @@ static float apart(const Out& o, float f0) {   // how far the note is from where
 }
 int main(int argc, char** argv) {
     const bool levels_ = argc > 1 && !std::strcmp(argv[1], "levels"), list = argc > 1 && !std::strcmp(argv[1], "list"); bool ok = true; float slow = 0; int i = 0, done = 0; const int part = argc > 2 ? std::atoi(argv[argc - 2]) : 0, parts = argc > 2 ? std::max(1, std::atoi(argv[argc - 1])) : 1; std::set<std::string> names;
-    if (levels_) printf("// Made by the test tool: how much to turn each sound up or down so they all feel equally loud\n#pragma once\nnamespace dax { inline constexpr float levels[] = { ");
     for (auto& s : sounds()) {
         auto v = valuesOf(i); v[volume] = 0; const int mid = (s.low + s.high) / 2; const std::vector<int> one { mid }, chord { mid, mid + 3, mid + 7, mid + 10 }; const bool bass = s.high < 60;
-        if (levels_) { float t = 1; for (int k = 0; k < 7; ++k) { const auto o = play(v, t, bass ? one : std::vector<int> { mid, mid + 7 }, 1.6f, 2); t = std::clamp(t * std::pow(.235f / std::max(1e-5f, loud(o)), .9f), .05f, 8.0f); } printf("%.3ff, ", double(t)); ++i; continue; }
+        if (levels_) { if (i % parts != part) { ++i; continue; } float t = 1; for (int k = 0; k < 7; ++k) { const auto o = play(v, t, bass ? one : std::vector<int> { mid, mid + 7 }, 1.6f, 2); t = std::clamp(t * std::pow(.235f / std::max(1e-5f, loud(o)), .9f), .05f, 8.0f); } printf("%d %.3ff\n", i, double(t)); ++i; continue; }
         if (!names.insert(s.name).second) { printf("%s is there twice\n", s.name); ok = false; } if (i % parts != part) { ++i; continue; } ++done;
         const float t = levelOf(i); const auto a = std::chrono::steady_clock::now(); const auto c = play(v, t, chord, 2, 3); const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - a).count(), cpu = ms / 30; slow = std::max(slow, cpu);
         const auto o = play(v, t, one, 1.5f, 24); const float p = peak(o), pc = peak(c), l = loud(o); float tail = 0; for (size_t k = o.l.size() - sr / 2; k < o.l.size(); ++k) tail = std::max(tail, std::abs(o.l[k]));
@@ -29,6 +28,6 @@ int main(int argc, char** argv) {
         for (auto& [k, x] : s.set) if (k < 0 || k >= count || x < info[k].lo || x > info[k].hi) why += std::string(" RANGE ") + info[k].id;
         if (list || !why.empty()) printf("%3d %-24s %-16s note %d peak %.2f loud %.3f tail %.4f %+6.1f cents chord %.2f cpu %.1f%%%s\n", i, s.name, s.group, mid, double(p), double(l), double(tail), double(off), double(pc), double(cpu), why.c_str()); ok &= why.empty(); ++i;
     }
-    if (levels_) { printf("}; }\n"); return 0; }
+    if (levels_) return 0;
     printf("%d sounds, slowest chord %.1f%% of one core, %s\n", done, double(slow), ok ? "ALL PASS" : "PROBLEMS"); return ok ? 0 : 1;
 }
