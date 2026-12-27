@@ -17,6 +17,9 @@ static juce::String show(int i, float v) {
         case seconds: return v < 1 ? juce::String(juce::roundToInt(v * 1000)) + " ms" : juce::String(v, 2) + " s";
         case decibels: return juce::String(v, 1) + " dB";
         case bipolar: return (v > 0 ? "+" : "") + pc(v);
+        case onoff: return v > .5f ? "On" : "Off";
+        case beats: return beatNames[juce::jlimit(0, 5, juce::roundToInt(v))];
+        case octaves: return juce::String(juce::roundToInt(v)) + " oct";
         case percent: break;
     }
     return pc(v);
@@ -27,7 +30,9 @@ static float parse(int i, const juce::String& t) {
         case percent: case bipolar: return v / 100;
         case hertz: return t.containsIgnoreCase("k") ? v * 1000 : v;
         case seconds: return t.containsIgnoreCase("ms") ? v / 1000 : v;
-        case semis: case cents: case lfoHz: case decibels: break;
+        case onoff: return t.equalsIgnoreCase("on") ? 1.0f : t.equalsIgnoreCase("off") ? 0.0f : v;
+        case beats: for (int k = 0; k < 6; ++k) if (t.trim() == beatNames[k]) return float(k); return v;
+        case octaves: case semis: case cents: case lfoHz: case decibels: break;
     }
     return v;
 }
@@ -41,7 +46,7 @@ public:
         juce::AudioProcessorValueTreeState::ParameterLayout l; const auto first = valuesOf(0);
         for (int i = 0; i < count; ++i) {
             juce::NormalisableRange<float> range(i < patch0 ? info[i].lo : -1.0f, i < patch0 ? info[i].hi : 1.0f);
-            if (i == tuneB) range.interval = 1; else if (i < patch0) range.setSkewForCentre(info[i].mid);
+            if (i == tuneB || (i < patch0 && info[i].unit >= onoff)) range.interval = 1; else if (i < patch0) range.setSkewForCentre(info[i].mid);
             l.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID(idOf(i), 1), nameOf(i), range, first[size_t(i)],
                 juce::AudioParameterFloatAttributes().withStringFromValueFunction([i](float v, int) { return show(i, v); }).withValueFromStringFunction([i](const juce::String& t) { return parse(i, t); })));
         }
@@ -51,7 +56,8 @@ public:
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout& b) const override { return b.getMainOutputChannelSet() == juce::AudioChannelSet::stereo(); }
     void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
-        juce::ScopedNoDenormals quiet; push(); audio.clear(); if (audio.getNumChannels() < 2) return;
+        juce::ScopedNoDenormals quiet; push();
+        if (auto* h = getPlayHead()) if (const auto pos = h->getPosition()) engine.clockFrom(pos->getBpm().orFallback(120.0), pos->getPpqPosition().orFallback(0.0), pos->getIsPlaying() && pos->getPpqPosition().hasValue()); audio.clear(); if (audio.getNumChannels() < 2) return;
         int at = 0; auto *l = audio.getWritePointer(0), *r = audio.getWritePointer(1);
         for (const auto m : midi) {
             const int to = juce::jlimit(at, audio.getNumSamples(), m.samplePosition); engine.render(l + at, r + at, to - at); at = to;
@@ -108,6 +114,18 @@ struct Knob final : juce::Slider {
         g.setColour(juce::Colour(id == volume ? 0x50ffe9c4 : 0x384a2418)); g.strokePath(track, st); g.setColour(juce::Colour(id == volume ? 0xffffc861 : 0xff4a2418)); g.strokePath(fill, st);
         g.setColour(juce::Colour(0xff1c0f0d)); g.drawLine({ c.getPointOnCircumference(cap * 0.2f, a), c.getPointOnCircumference(cap * 0.96f, a) }, 4.5f);
         g.setColour(juce::Colour(0xfffff4dc)); g.drawLine({ c.getPointOnCircumference(cap * 0.25f, a), c.getPointOnCircumference(cap * 0.92f, a) }, 2.4f);
+    }
+};
+
+struct Switch final : juce::ToggleButton {
+    std::function<void()> touched;
+    void mouseEnter(const juce::MouseEvent& e) override { ToggleButton::mouseEnter(e); if (touched) touched(); }
+    void clicked() override { if (touched) touched(); }
+    void paintButton(juce::Graphics& g, bool over, bool) override {
+        const auto b = getLocalBounds().toFloat().reduced(3); const bool lit = getToggleState();
+        if (lit) { g.setColour(juce::Colour(0xff2f86d6)); g.fillRoundedRectangle(b, b.getHeight() / 2); g.setColour(juce::Colours::white.withAlpha(0.3f)); g.fillRoundedRectangle(b.reduced(4, 2).removeFromTop(6), 3); }
+        const auto dot = juce::Rectangle<float>(b.getHeight() - 3, b.getHeight() - 3).withCentre({ lit ? b.getRight() - b.getHeight() / 2 : b.getX() + b.getHeight() / 2, b.getCentreY() });
+        g.setGradientFill({ juce::Colour(lit ? 0xffffffff : 0xffd9c39a), dot.getX(), dot.getY(), juce::Colour(lit ? 0xffbfe0ff : 0xff7a6340), dot.getX(), dot.getBottom(), false }); g.fillEllipse(over ? dot.expanded(0.8f) : dot);
     }
 };
 
@@ -168,11 +186,15 @@ public:
         skin = juce::ImageCache::getFromMemory(BinaryData::skin_png, BinaryData::skin_pngSize);
         for (size_t i = 0; i < patch0; ++i) {
             auto& k = knobs[i]; k.id = spots[i].id; k.setSliderStyle(juce::Slider::RotaryVerticalDrag); k.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0); k.setMouseDragSensitivity(180);
+            if (spots[i].size == 0) {
+                auto& b = switches[i]; b = std::make_unique<Switch>(); const int which = k.id; b->touched = [this, which] { say(which); }; b->setTitle(info[which].name); addAndMakeVisible(*b);
+                presses[i] = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(p.state, idOf(which), *b); b->setBounds(juce::Rectangle<int>(50, 28).withCentre({ spots[i].x, spots[i].y })); continue;
+            }
             const int id = k.id; k.touched = [this, id] { say(id); }; addAndMakeVisible(k); k.setTitle(info[id].name);
             links[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.state, idOf(id), k);
             k.setBounds(juce::Rectangle<int>(spots[i].size + 10, spots[i].size + 10).withCentre({ spots[i].x, spots[i].y }));
         }
-        addAndMakeVisible(bay); bay.setBounds(0, 0, 920, 580); bay.toBack(); setSize(920, 580); startTimerHz(24);
+        addAndMakeVisible(bay); bay.setBounds(0, 0, 920, 722); bay.toBack(); setSize(920, 722); startTimerHz(24);
     }
     void paint(juce::Graphics& g) override {
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.drawImage(skin, getLocalBounds().toFloat());
@@ -199,7 +221,7 @@ private:
         if (!juce::exactlyEqual(sum, last)) { last = sum; repaint(); }
         if (quietFor > 0 && --quietFor == 0) { note.clear(); repaint(290, 10, 390, 70); }
     }
-    LilProcessor& p; juce::Image skin; std::array<Knob, patch0> knobs; std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, patch0> links; PatchBay bay;
+    LilProcessor& p; juce::Image skin; std::array<Knob, patch0> knobs; std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, patch0> links; std::array<std::unique_ptr<Switch>, patch0> switches; std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>, patch0> presses; PatchBay bay;
     juce::String note; int quietFor = 0; float last = -1;
 };
 juce::AudioProcessorEditor* LilProcessor::createEditor() { return new LilEditor(*this); }

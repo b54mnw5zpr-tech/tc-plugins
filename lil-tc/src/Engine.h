@@ -42,9 +42,9 @@ struct Ladder {
     }
 };
 struct Voice {
-    int note = -1; bool held = false, pedal = false, on = false; int stage = 0; uint64_t age = 0;
+    int note = -1; bool held = false, on = false; int stage = 0; uint64_t age = 0;
     float body = 0, env = 0, fenv = 0, vel = 0, random = 0, pitch = 60, pa = 0, pb = 0, ps = 0, lfo = 0, pink = 0; bool frise = false;
-    float wander[3] {}, aim[3] {}, tolerance = 0, slack = 0; int wanderCount = 0;
+    float wander[3] {}, aim[3] {}, tolerance = 0, slack = 0, hold = 0; int wanderCount = 0;
     float dtA = 0, dtB = 0, g = 0, fm = 0, sA = 0, sB = 0, gl = 0, gr = 0; bool fresh = true; Ladder filter;
 };
 class Engine {
@@ -53,7 +53,7 @@ public:
     void prepare(double rate) {
         sr = float(rate); osr = sr * 2;
         for (auto& v : voices) v = Voice {};
-        wheel = pressure = bend = 0; sustainPedal = false; lastPitch = -1; cur = target; fill = chunk;
+        wheel = pressure = bend = 0; sustainPedal = false; keyCount = 0; hopNote = -1; bouncing = on(bounce); crushPos = 1; crushL = crushR = 0; lastPitch = -1; cur = target; fill = chunk;
         auto size = [this](std::vector<float>& b, float s) { b.assign(size_t(s * sr) + 8, 0.0f); };
         size(cho, .05f); size(ecL, 1.35f); size(ecR, 1.35f); choPos = ecPos = 0;
         const float len[8] = { .0371f, .0419f, .0467f, .0533f, .0593f, .0677f, .0769f, .0883f }, ap[4] = { .0051f, .0067f, .0113f, .0127f };
@@ -66,31 +66,82 @@ public:
     void pitchBend(float semitones) { bend = semitones; }
     void modWheel(float x) { wheel = x; }
     void aftertouch(float x) { pressure = x; }
-    void pedal(bool d) { sustainPedal = d; if (!d) for (auto& v : voices) if (v.pedal) { v.pedal = false; if (!v.held) v.stage = 3; } }
-    void allOff() { sustainPedal = false; for (auto& v : voices) { v.held = v.pedal = false; v.stage = 3; } }
+    // The computer's tempo and song position, so Bounce lands on the beat
+    void clockFrom(double bpm, double beat, bool playing) { tempo = float(std::clamp(bpm, 20.0, 400.0)); rolling = playing; if (playing) songBeat = beat; }
     int active() const { int n = 0; for (auto& v : voices) n += v.on; return n; }
     void noteOn(int note, float velocity) {
-        Voice* v = nullptr;
-        for (auto& x : voices) if (x.on && x.note == note) v = &x;
-        if (!v) for (auto& x : voices) if (!x.on && (!v || x.age < v->age)) v = &x;
-        if (!v) for (auto& x : voices) if (x.stage == 3 && (!v || x.env < v->env)) v = &x;
-        if (!v) for (auto& x : voices) if (!v || x.age < v->age) v = &x;
-        if (!v->on) { v->env = 0; v->fenv = 0; v->body = 0; v->filter = Ladder {}; v->pa = .25f; v->pb = std::abs(rng.next()); v->ps = .25f; v->fresh = true; for (float& w : v->wander) w = rng.next(); }
-        v->pitch = target[glide] > .002f && lastPitch >= 0 ? lastPitch : float(note); lastPitch = float(note);
-        v->note = note; v->vel = velocity; v->held = true; v->pedal = false; v->on = true; v->stage = 1; v->frise = true; v->age = ++clock;
-        v->random = rng.next(); v->tolerance = rng.next(); v->slack = rng.next(); v->lfo = std::abs(rng.next()); v->wanderCount = 0;
+        for (size_t i = 0; i < keyCount; ++i) if (keys[i].note == note) { erase(i); break; }
+        if (keyCount == keys.size()) erase(0);
+        const bool first = keyCount == 0; keys[keyCount++] = { note, velocity, true };
+        if (!bouncing) return start(note, velocity);
+        if (first) { step = 0; if (!rolling) songBeat = 0; slot = slotNow(); hop(); }
     }
-    void noteOff(int note) { for (auto& v : voices) if (v.held && v.note == note) { v.held = false; if (sustainPedal) v.pedal = true; else v.stage = 3; } }
+    void noteOff(int note) {
+        for (size_t i = 0; i < keyCount; ++i) if (keys[i].note == note) { if (sustainPedal) keys[i].down = false; else { erase(i); if (!bouncing) stop(note); } break; }
+        if (bouncing && keyCount == 0) quiet();
+    }
+    void pedal(bool d) {
+        sustainPedal = d; if (d) return;
+        for (size_t i = keyCount; i-- > 0;) if (!keys[i].down) { const int n = keys[i].note; erase(i); if (!bouncing) stop(n); }
+        if (bouncing && keyCount == 0) quiet();
+    }
+    void allOff() { sustainPedal = false; keyCount = 0; quiet(); }
 
     void render(float* L, float* R, int n) {
         for (int i = 0; i < n; ++i) {
             if (fill >= chunk) { block(); fill = 0; }
-            float l = outL[fill], r = outR[fill]; ++fill; effects(l, r);
+            float l = outL[fill], r = outR[fill]; ++fill;
+            if (cur[crush] > .002f) {   // old sampler grit: fewer samples, fewer steps
+                const float c = cur[crush]; crushPos += 1 / (1 + c * c * 34 * sr / 48000);
+                if (crushPos >= 1) { crushPos -= 1; const float q = std::exp2(11 - 7.5f * c); crushL = std::round(l * q) / q; crushR = std::round(r * q) / q; }
+                const float m = std::min(1.0f, c * 12); l += (crushL - l) * m; r += (crushR - r) * m;
+            }
+            effects(l, r);
             const float gain = std::pow(10.0f, cur[volume] * .05f) * 1.8f;
             L[i] = dc(0, l) * gain; R[i] = dc(1, r) * gain;
         }
     }
 private:
+    struct Key { int note; float vel; bool down; };
+    void erase(size_t i) { for (; i + 1 < keyCount; ++i) keys[i] = keys[i + 1]; --keyCount; }
+    void quiet() { for (auto& v : voices) { v.held = false; v.stage = 3; } hopNote = -1; }
+    bool on(P p) const { return target[p] > .5f; }
+    void start(int note, float velocity) {
+        Voice* v = nullptr;
+        if (on(legato)) {   // one note at a time; connected notes keep ringing instead of starting over
+            for (auto& x : voices) if (x.on && x.held && (!v || x.age > v->age)) v = &x;
+            if (v) { for (auto& x : voices) if (&x != v) { x.held = false; x.stage = 3; } if (!on(porta)) v->pitch = float(note); v->note = note; v->vel = velocity; lastPitch = float(note); return; }
+            for (auto& x : voices) { x.held = false; x.stage = 3; }
+        }
+        for (auto& x : voices) if (x.on && x.note == note) v = &x;
+        if (!v) for (auto& x : voices) if (!x.on && (!v || x.age < v->age)) v = &x;
+        if (!v) for (auto& x : voices) if (x.stage == 3 && (!v || x.env < v->env)) v = &x;
+        if (!v) for (auto& x : voices) if (!v || x.age < v->age) v = &x;
+        if (!v->on) { v->env = 0; v->fenv = 0; v->body = 0; v->filter = Ladder {}; v->pa = .25f; v->pb = std::abs(rng.next()); v->ps = .25f; v->fresh = true; for (float& w : v->wander) w = rng.next(); }
+        v->pitch = on(porta) && !on(legato) && lastPitch >= 0 ? lastPitch : float(note); lastPitch = float(note);
+        v->note = note; v->vel = velocity; v->held = true; v->on = true; v->stage = 1; v->frise = true; v->age = ++clock;
+        v->random = v->hold = rng.next(); v->tolerance = rng.next(); v->slack = rng.next(); v->lfo = std::abs(rng.next()); v->wanderCount = 0;
+    }
+    void stop(int note) {
+        if (on(legato) && !bouncing && keyCount > 0) { for (auto& v : voices) if (v.held && v.note == note) { const auto& k = keys[keyCount - 1]; start(k.note, k.vel); return; } return; }   // fall back to the key still held
+        for (auto& v : voices) if (v.held && v.note == note) { v.held = false; v.stage = 3; }
+    }
+    float stepLength() const { return beatLengths[std::clamp(int(target[bounceRate] + .5f), 0, 5)]; }
+    long long slotNow() const { return (long long) std::floor(songBeat / double(stepLength()) + 1e-6); }
+    void hop() {   // climb through the held notes and octaves, then back down
+        std::array<int, 64> n {}; int c = 0; const int oct = std::clamp(int(target[bounceOct] + .5f), 1, 4);
+        for (int o = 0; o < oct; ++o) for (size_t i = 0; i < keyCount; ++i) if (keys[i].note + o * 12 < 128) n[size_t(c++)] = keys[i].note + o * 12;
+        if (c == 0) return; std::sort(n.begin(), n.begin() + c); const int lap = c > 1 ? c * 2 - 2 : 1, k = step++ % lap, next = n[size_t(k < c ? k : lap - k)];
+        const int old = hopNote; const float vel = keys[keyCount - 1].vel; if (!on(legato) && old >= 0) stop(old);
+        start(next, vel); hopNote = next; gate = false;
+    }
+    void bounceTick() {
+        if (on(bounce) != bouncing) { quiet(); bouncing = on(bounce); step = 0; slot = -1; if (!rolling) songBeat = 0; if (!bouncing) keyCount = 0; }
+        songBeat += double(chunk) / double(sr) * double(tempo) / 60;
+        if (!bouncing || keyCount == 0) return;
+        const auto now = slotNow(); if (now != slot) { slot = now; hop(); }
+        else if (!gate && !on(legato) && songBeat / double(stepLength()) - double(now) > .7) { gate = true; stop(hopNote); }
+    }
     // Output stage: leans to one side like a transformer, which adds the sweet even harmonics
     inline static const float rest = std::tanh(.16f);
     static float warm(float x) { return (std::tanh(x * .36f + .16f) - rest) * 1.03f; }
@@ -99,6 +150,7 @@ private:
         const float ease = 1 - std::exp(-float(chunk) / (.012f * sr));
         for (size_t i = 0; i < count; ++i) cur[i] += (target[i] - cur[i]) * ease;
         for (int i = 0; i < chunk * 2; ++i) busL[i] = busR[i] = 0;
+        bounceTick();
         for (auto& v : voices) if (v.on) voice(v);
         for (int i = 0; i < chunk; ++i) {   // back down to normal rate through a steep filter
             for (int k = 0; k < 2; ++k) { hL[hPos] = hL[hPos + taps] = warm(busL[i * 2 + k]); hR[hPos] = hR[hPos + taps] = warm(busR[i * 2 + k]); hPos = (hPos + 1) % taps; }
@@ -110,13 +162,13 @@ private:
         const float dtc = float(chunk) / sr;
         if (v.frise) { v.fenv += dtc / std::max(.001f, cur[attack]); if (v.fenv >= 1) { v.fenv = 1; v.frise = false; } }
         else v.fenv *= std::exp(-dtc * 3 / cur[snap]);
-        v.lfo += cur[lfoRate] * dtc; v.lfo -= std::floor(v.lfo);
+        v.lfo += cur[lfoRate] * dtc; if (v.lfo >= 1) { v.lfo -= std::floor(v.lfo); v.hold = rng.next(); }
         if (--v.wanderCount <= 0) { v.wanderCount = int((.3f + .3f * std::abs(rng.next())) / dtc); for (float& a : v.aim) a = rng.next(); }
         for (int i = 0; i < 3; ++i) v.wander[i] += (v.aim[i] - v.wander[i]) * dtc * 3;
-        const float src[4] = { std::sin(twoPi * v.lfo), v.fenv, v.random, v.vel * 2 - 1 };
+        const float src[4] = { std::sin(twoPi * v.lfo) * (1 - cur[chaos]) + v.hold * cur[chaos], v.fenv, v.random, v.vel * 2 - 1 };
         float m[5] {}; for (int s = 0; s < 4; ++s) for (int d = 0; d < 5; ++d) m[d] += src[s] * cur[size_t(cable(s, d))];
         float pm = 0; for (int s = 0; s < 4; ++s) { const float a = cur[size_t(cable(s, 0))]; pm += src[s] * a * std::abs(a) * 36; }  // gentle near zero
-        v.pitch += (float(v.note) - v.pitch) * (cur[glide] > .002f ? 1 - std::exp(-dtc * 4 / cur[glide]) : 1);
+        v.pitch += (float(v.note) - v.pitch) * (on(porta) ? 1 - std::exp(-dtc * 4 / cur[glide]) : 1);
         const float d = cur[drift], base = v.pitch + bend + pm + wheel * .35f * std::sin(twoPi * v.lfo);
         auto step = [this](float n) { return std::min(.24f, 440 * std::exp2((n - 69) / 12) / osr); };
         const float dA = step(base - cur[detune] * .005f + d * .13f * v.wander[0]), dB = step(base + cur[tuneB] + cur[detune] * .005f + d * .13f * v.wander[1]);
@@ -132,7 +184,7 @@ private:
         const float part = 1 + .18f * d * v.slack;   // no two voices have quite the same parts
         const float ca = coef(cur[attack] * .62f * part, osr), cd = coef(cur[decay] * .33f * part, osr), cr = coef(cur[release] * .22f * part, osr);
         const float k = cur[reso] * 4.05f, dr = cur[drive], push = .6f + dr * 1.2f + dr * dr * 9, makeup = 1.35f / (.62f + push * .42f), thick = dr * .9f;
-        const float lvA = std::cos(cur[blend] * 1.5708f), lvB = std::sin(cur[blend] * 1.5708f), nz = cur[noise] * cur[noise] * .9f;
+        const float lvA = std::cos(cur[blend] * 1.5708f), lvB = std::sin(cur[blend] * 1.5708f), nz = cur[noise] * cur[noise] * .9f, rg = cur[ring], fd = cur[fold];
         const float bodyCoef = 1 - std::exp(-twoPi * 180 / osr);
         for (int i = 0; i < chunk * 2; ++i) {
             v.dtA += iA; v.dtB += iB; v.g += ig; v.fm += ifm; v.sA += i1; v.sB += i2; v.gl += il; v.gr += ir;
@@ -142,7 +194,9 @@ private:
             v.pa += v.dtA; if (v.pa >= 1) v.pa -= 1; v.pb += v.dtB; if (v.pb >= 1) v.pb -= 1; v.ps += v.dtA * .5f; if (v.ps >= 1) v.ps -= 1;
             float p = v.pa; if (v.fm > .0005f) { p += v.fm * std::sin(twoPi * v.pb); p -= std::floor(p); }
             const float white = rng.next(); v.pink += (white - v.pink) * .12f;
-            const float x = wave(p, v.dtA, v.sA) * lvA + wave(v.pb, v.dtB, v.sB) * lvB + wave(v.ps, v.dtA * .5f, .8f) * cur[sub] * .9f + (v.pink * 1.6f + white * .25f) * nz;
+            const float a = wave(p, v.dtA, v.sA), b = wave(v.pb, v.dtB, v.sB);
+            float x = (a * lvA + b * lvB) * (1 - rg) + a * b * rg * 1.6f + wave(v.ps, v.dtA * .5f, .8f) * cur[sub] * .9f + (v.pink * 1.6f + white * .25f) * nz;
+            if (fd > .001f) { const float bent = std::sin(x * (1 + fd * fd * 9) * 1.3f); x += (bent - x) * std::min(1.0f, fd * 4); }   // wavefolder: bends peaks back on themselves
             float y = v.filter.run(x, v.g, k, push) * makeup;
             v.body += (y - v.body) * bodyCoef;                       // Drive also swells the low end, then squeezes it
             y = soft((y + v.body * thick) * (1 + thick)) / (1 + thick * .55f) * v.env;
@@ -182,6 +236,7 @@ private:
         return h.data();
     }
     float sr = 48000, osr = 96000, wheel = 0, pressure = 0, bend = 0, lastPitch = -1; bool sustainPedal = false; uint64_t clock = 0;
+    std::array<Key, 16> keys {}; size_t keyCount = 0; bool bouncing = false, rolling = false, gate = false; int step = 0, hopNote = -1; long long slot = -1; double songBeat = 0; float tempo = 120, crushPos = 1, crushL = 0, crushR = 0;
     Values target = initial(), cur = initial(); std::array<Voice, numVoices> voices; Random rng;
     float busL[chunk * 2] {}, busR[chunk * 2] {}, outL[chunk] {}, outR[chunk] {}, hL[taps * 2] {}, hR[taps * 2] {}; int hPos = 0, fill = chunk;
     std::vector<float> cho, ecL, ecR; size_t choPos = 0, ecPos = 0; float choLfo = 0, verbLfo = 0, ecTime = .35f, lpL = 0, lpR = 0, dcX[2] {}, dcY[2] {};
