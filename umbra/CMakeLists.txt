@@ -14,7 +14,7 @@ endif()
 juce_add_plugin(Umbra COMPANY_NAME "TC" BUNDLE_ID com.tcplugins.umbra
   PLUGIN_MANUFACTURER_CODE Tcpl PLUGIN_CODE Umb1 FORMATS ${FORMATS} PRODUCT_NAME "Umbra"
   IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE VST3_CATEGORIES Instrument Synth AU_MAIN_TYPE kAudioUnitType_MusicDevice)
-juce_add_binary_data(UmbraArt SOURCES art/skin.jpg art/orb.png art/SemiBold.otf art/Medium.otf)
+juce_add_binary_data(UmbraArt SOURCES art/skin.jpg art/over.png art/orb.png art/SemiBold.otf art/Medium.otf)
 target_sources(Umbra PRIVATE src/Plugin.cpp)
 target_compile_definitions(Umbra PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(Umbra PRIVATE UmbraArt juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags )

@@ -62,6 +62,11 @@ struct SaveTest {
             p.setCurrentProgram(20); juce::MemoryBlock d; p.getStateInformation(d); auto y = juce::AudioProcessor::getXmlFromBinary(d.getData(), int(d.getSize())); y->setAttribute("preset", "Broken Satellite"); juce::AudioProcessor::copyXmlToBinary(*y, d);
             UmbraProcessor o; o.setStateInformation(d.getData(), int(d.getSize())); CHECK(o.mine() == "Broken Satellite"); CHECK(std::abs(o.value(cutoff) - p.value(cutoff)) < 1);
         }
+        {   // the sun: quiet when nothing is played, charges up while notes are held, never past its limit, cools down after
+            UmbraProcessor o; o.prepareToPlay(48000, 512); juce::AudioBuffer<float> b(2, 512); juce::MidiBuffer m; o.processBlock(b, m); CHECK(!o.holding()); m.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 0); o.processBlock(b, m); CHECK(o.holding()); m.clear(); o.processBlock(b, m); CHECK(o.holding());
+            m.addEvent(juce::MidiMessage::noteOff(1, 60), 0); o.processBlock(b, m); juce::Thread::sleep(300); CHECK(!o.holding());
+            float was = e.power = 0; for (int k = 0; k < 24 * 20; ++k) { e.charge(1 / 24.0, true); CHECK(e.power >= was && e.power <= 1); was = e.power; if (k == 24) CHECK(was < 0.4f); } CHECK(was > 0.95f); for (int k = 0; k < 24 * 5; ++k) e.charge(1 / 24.0, false); CHECK(e.power < 0.02f);
+        }
         // a song saved by the first version, which had only 20 cables, opens the same
         p.setCurrentProgram(49); juce::MemoryBlock m; p.getStateInformation(m); auto x = juce::AudioProcessor::getXmlFromBinary(m.getData(), int(m.getSize())); int cut = 0;
         for (auto* c = x->getFirstChildElement(); c != nullptr;) { auto* n = c->getNextElement(); for (int i = patch0 + 20; i < count; ++i) if (c->getStringAttribute("id") == idOf(i)) { x->removeChildElement(c, true); ++cut; break; } c = n; }

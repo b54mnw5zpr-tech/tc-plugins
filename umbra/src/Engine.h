@@ -68,6 +68,7 @@ public:
     void aftertouch(float x) { pressure = x; }
     // The computer's tempo and song position, so Bounce lands on the beat
     void clockFrom(double bpm, double beat, bool playing) { tempo = float(std::clamp(bpm, 20.0, 400.0)); rolling = playing; if (playing) songBeat = beat; }
+    bool holding() const { return keyCount > 0; }
     int active() const { int n = 0; for (auto& v : voices) n += v.on; return n; }
     void noteOn(int note, float velocity) {
         for (size_t i = 0; i < keyCount; ++i) if (keys[i].note == note) { erase(i); break; }
