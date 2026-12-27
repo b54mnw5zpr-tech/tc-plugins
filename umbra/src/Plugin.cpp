@@ -150,8 +150,8 @@ public:
     void getStateInformation(juce::MemoryBlock& d) override { if (auto x = state.copyState().createXml()) { x->setAttribute("preset", getProgramName(program)); x->setAttribute("mine", mine()); copyXmlToBinary(*x, d); } }
     void setStateInformation(const void* d, int n) override {
         auto x = getXmlFromBinary(d, n); if (!x || !x->hasTagName(state.state.getType())) return;
-        for (int i = 0; i < numPresets; ++i) if (x->getStringAttribute("preset") == presets[i].name) program = i;   // by name, so presets can be reordered later
-        setMine(x->getStringAttribute("mine"));
+        bool known = false; for (int i = 0; i < numPresets; ++i) if (x->getStringAttribute("preset") == presets[i].name) { program = i; known = true; }   // by name, so presets can be reordered later
+        const auto his = x->getStringAttribute("mine"), was = x->getStringAttribute("preset"); setMine(his.isEmpty() && !known ? was : his);   // a song using a sound that has since been replaced keeps its sound and its name
         state.replaceState(juce::ValueTree::fromXml(*x));
     }
     float value(int i) const { return *raw[size_t(i)]; }
@@ -343,11 +343,11 @@ public:
     }
     void paint(juce::Graphics& g) override {
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.drawImage(skin, getLocalBounds().toFloat());
-        const int i = current(); const bool his = p.mine().isNotEmpty(); const bool rolled = p.mine() == UmbraProcessor::unnamed; const juce::String name = his ? p.mine().trim() : juce::String(presets[p.getCurrentProgram()].name), number = rolled ? juce::String() : juce::String(i + 1);
+        const int i = current(); const bool his = p.mine().isNotEmpty(); const bool rolled = p.mine() == UmbraProcessor::unnamed; const juce::String name = his ? p.mine().trim() : juce::String(presets[p.getCurrentProgram()].name), number = rolled || (his && i < numPresets) ? juce::String() : juce::String(i + 1);
         float size = 40; const float wide = juce::GlyphArrangement::getStringWidth(type(size, true, -0.045f), name); if (wide > 268) size *= 268 / wide;
         const auto big = type(size, true, -0.045f), small = type(size * 0.36f); const float w = juce::GlyphArrangement::getStringWidth(big, name), all = w + 3 + juce::GlyphArrangement::getStringWidth(small, number), x = 460 - all / 2;
         g.setColour(ink); juce::GlyphArrangement text; text.addLineOfText(big, name, x, 294); text.addLineOfText(small, number, x + w + 3, 294 - size * 0.42f);
-        const juce::String under = note.isNotEmpty() ? note : rolled ? juce::String("Press Save to keep it") : his ? juce::String("My sounds") : juce::String(presets[p.getCurrentProgram()].group); const auto line = type(13, false); text.addLineOfText(line, under, 460 - juce::GlyphArrangement::getStringWidth(line, under) / 2, 317); text.draw(g);
+        const juce::String under = note.isNotEmpty() ? note : rolled ? juce::String("Press Save to keep it") : his ? juce::String(i >= numPresets ? "My sounds" : "Press Save to keep it") : juce::String(presets[p.getCurrentProgram()].group); const auto line = type(13, false); text.addLineOfText(line, under, 460 - juce::GlyphArrangement::getStringWidth(line, under) / 2, 317); text.draw(g);
         for (float side : { -1.0f, 1.0f }) { juce::Path t; t.startNewSubPath(460 + side * 160, 276); t.lineTo(460 + side * 166, 282); t.lineTo(460 + side * 160, 288); g.strokePath(t, { 2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded }); }
     }
     void mouseDown(const juce::MouseEvent& e) override {

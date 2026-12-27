@@ -9,7 +9,7 @@ struct SaveTest {
     static void run(const char* shots) {
         UmbraProcessor p; p.setCurrentProgram(48); auto set = [&p](int i, float v) { auto* q = p.state.getParameter(idOf(i)); q->setValueNotifyingHost(q->convertTo0to1(v)); };
         UmbraEditor e(p); set(cutoff, 4321); set(fold, .77f); set(patch0 + 7, -.4f); std::array<float, count> want {}; for (int i = 0; i < count; ++i) want[size_t(i)] = p.value(i);
-        e.ask(); CHECK(e.naming.isVisible()); CHECK(e.naming.getText() == "My Twin Moons"); e.naming.setText(juce::String::fromUTF8("Night/Bus: caf\xc3\xa9")); if (shots) picture(e, juce::String(shots) + "/save1.png"); e.finish(true); if (shots) picture(e, juce::String(shots) + "/save2.png");
+        e.ask(); CHECK(e.naming.isVisible()); CHECK(e.naming.getText() == "My Neon Smoke"); e.naming.setText(juce::String::fromUTF8("Night/Bus: caf\xc3\xa9")); if (shots) picture(e, juce::String(shots) + "/save1.png"); e.finish(true); if (shots) picture(e, juce::String(shots) + "/save2.png");
         const auto name = juce::String::fromUTF8("Night/Bus: caf\xc3\xa9"); CHECK(p.mine() == name); CHECK(e.library.size() == 1); CHECK(e.current() == numPresets);
         auto same = [&want](UmbraProcessor& q) { for (int i = 0; i < count; ++i) if (std::abs(q.value(i) - want[size_t(i)]) > 1e-3f * std::max(1.0f, std::abs(want[size_t(i)]))) return false; return true; };
         e.choose(3); CHECK(p.mine().isEmpty()); CHECK(!same(p)); e.choose(numPresets); CHECK(p.mine() == name); CHECK(same(p));   // away and back
@@ -58,8 +58,12 @@ struct SaveTest {
             e.shuffleButton.onClick(); CHECK(p.undo()); CHECK(std::abs(p.value(cutoff) - one) < 1); CHECK(p.undo()); CHECK(std::abs(p.value(cutoff) - was) < 1); CHECK(p.mine().isEmpty());
             e.shuffleButton.onClick(); e.ask(); CHECK(e.naming.getText().isEmpty()); e.finish(true); CHECK(e.naming.isVisible()); e.naming.setText("Untitled"); e.finish(true); CHECK(p.mine() == "Untitled"); CHECK(e.current() >= numPresets); e.shuffleButton.onClick(); CHECK(e.current() < numPresets); e.step(1); CHECK(p.mine() != UmbraProcessor::unnamed);
         }
+        {   // a song made with a factory sound that has since been replaced keeps its sound and its name
+            p.setCurrentProgram(20); juce::MemoryBlock d; p.getStateInformation(d); auto y = juce::AudioProcessor::getXmlFromBinary(d.getData(), int(d.getSize())); y->setAttribute("preset", "Broken Satellite"); juce::AudioProcessor::copyXmlToBinary(*y, d);
+            UmbraProcessor o; o.setStateInformation(d.getData(), int(d.getSize())); CHECK(o.mine() == "Broken Satellite"); CHECK(std::abs(o.value(cutoff) - p.value(cutoff)) < 1);
+        }
         // a song saved by the first version, which had only 20 cables, opens the same
-        p.setCurrentProgram(48); juce::MemoryBlock m; p.getStateInformation(m); auto x = juce::AudioProcessor::getXmlFromBinary(m.getData(), int(m.getSize())); int cut = 0;
+        p.setCurrentProgram(49); juce::MemoryBlock m; p.getStateInformation(m); auto x = juce::AudioProcessor::getXmlFromBinary(m.getData(), int(m.getSize())); int cut = 0;
         for (auto* c = x->getFirstChildElement(); c != nullptr;) { auto* n = c->getNextElement(); for (int i = patch0 + 20; i < count; ++i) if (c->getStringAttribute("id") == idOf(i)) { x->removeChildElement(c, true); ++cut; break; } c = n; }
         CHECK(cut == 44); juce::AudioProcessor::copyXmlToBinary(*x, m); UmbraProcessor o; for (int i = patch0; i < count; ++i) o.state.getParameter(idOf(i))->setValueNotifyingHost(.9f); o.setStateInformation(m.getData(), int(m.getSize())); for (int i = 0; i < count; ++i) CHECK(std::abs(o.value(i) - p.value(i)) < 1e-2f * std::max(1.0f, std::abs(p.value(i))));
     }
