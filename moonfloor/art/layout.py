@@ -17,12 +17,12 @@ LIL='#b9a6ff'
 THEMES={
  'candy':dict(deck='#54248c',bar={},cap={},btn={},ink='#120a22'),
  # purple everywhere, black section strips with white lettering, bone and black hardware, one amber accent
- 'blackstrip':dict(deck='#54248c',bar={k:'#0e0c13' for k in(RED,ORG,YEL,GRN,BLU,WHT,PNK)},cap={k:'#17151c' for k in(ORG,YEL,GRN,BLU)}|{RED:'#c9832e'},btn={RED:'#8e8a90',ORG:'#8e8a90',YEL:'#8e8a90',GRN:'#8e8a90',BLU:'#8e8a90',WHT:'#8e8a90',LIL:'#c9b58f'},ink='#efe9dc'),
+ 'blackstrip':dict(deck='#54248c',bar={k:'#0e0c13' for k in(RED,ORG,YEL,GRN,BLU,WHT,PNK)},cap={k:'#17151c' for k in(ORG,YEL,GRN,BLU)}|{RED:'#c9832e'},btn={RED:'#8e8a90',ORG:'#8e8a90',YEL:'#8e8a90',GRN:'#8e8a90',BLU:'#8e8a90',WHT:'#8e8a90',LIL:'#b3a78f'},ink='#efe9dc',lit='#e09a3e'),
  # Jupiter style: a black control panel set into the purple body, with a thin burnt-orange line of strips and aged coloured buttons
  'jupiter':dict(deck='#15131a',bar={k:'#b5562a' for k in(RED,ORG,YEL,GRN,BLU,WHT,PNK)},cap={k:'#cfc8b8' for k in(RED,ORG,YEL,GRN,BLU)},btn={RED:'#8f3527',ORG:'#a9592b',YEL:'#b38c3c',GRN:'#5d7a58',BLU:'#4c6b8a',WHT:'#b9b3a6',LIL:'#7d68b8'},ink='#160d0a'),
  # purple panel, black strips under aged colours: brick, ochre, sage, slate, bone
  'aged':dict(deck='#4c2083',bar={RED:'#7d2f26',ORG:'#94522a',YEL:'#94752f',GRN:'#4e6549',BLU:'#3f586f',PNK:'#6a3b55',WHT:'#17151c'},cap={RED:'#8f3a2e',ORG:'#a8622f',YEL:'#ad8a3c',GRN:'#5f7a58',BLU:'#4d6a86'},btn={RED:'#8f3a2e',ORG:'#a8622f',YEL:'#ad8a3c',GRN:'#5f7a58',BLU:'#4d6a86',WHT:'#b5afa2',LIL:'#1b1822'},ink='#f0e9dc')}
-TH=THEMES[os.environ.get('THEME','candy')]
+TH=THEMES[os.environ.get('THEME','blackstrip')]
 paintbar=lambda c:TH['bar'].get(c,c)
 paintcap=lambda c:TH['cap'].get(c,c)
 paintbtn=lambda c:TH['btn'].get(c,c)

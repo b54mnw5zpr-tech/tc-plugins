@@ -172,7 +172,7 @@ static juce::Font type(float px, bool bold = true) {   // Helvetica comes with e
     return juce::Font(juce::FontOptions(face, bold ? "Bold" : "Regular", px)).withPointHeight(px * .92f);
 }
 static juce::Rectangle<float> rect(const Box& b) { return { b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0 }; }
-static const juce::Colour lilac { 0xffd9ccff }, dusk { 0xff9a8ad6 }, amber { 0xffff8a1f }, rose { 0xffff5fa8 };
+static const juce::Colour lilac { 0xffd9ccff }, dusk { 0xff9a8ad6 }, amber { 0xffe09a3e }, rose { 0xffe09a3e };
 
 // A fader with a coloured cap, or a knurled knob: the picture is already on the panel, this only moves
 struct Dial final : juce::Slider {
@@ -192,7 +192,7 @@ struct Dial final : juce::Slider {
         const float v = float(valueToProportionOfLength(getValue())); const bool hot = isMouseOverOrDragging(); if (asleep) g.setOpacity(.38f);
         if (spot.look == Look::slider) {
             const float h = spot.y1 - spot.y0 - 20, y = origin.y + h / 2 - v * h; juce::Graphics::ScopedSaveState keep(g);
-            if (!asleep) { g.setColour(juce::Colour(spot.colour).withAlpha(hot ? .95f : .6f)); g.fillRoundedRectangle(origin.x - 1.3f, y, 2.6f, origin.y + h / 2 + 6 - y, 1.3f); juce::DropShadow(juce::Colours::black.withAlpha(.55f), 7, { 2, 5 }).drawForRectangle(g, juce::Rectangle<float>(origin.x - 10, y - 5, 20, 12).toNearestInt()); }
+            if (!asleep) { g.setColour((juce::Colour(spot.colour).getBrightness() < .3f ? juce::Colour(0xffd8cfbe) : juce::Colour(spot.colour)).withAlpha(hot ? .95f : .6f)); g.fillRoundedRectangle(origin.x - 1.3f, y, 2.6f, origin.y + h / 2 + 6 - y, 1.3f); juce::DropShadow(juce::Colours::black.withAlpha(.55f), 7, { 2, 5 }).drawForRectangle(g, juce::Rectangle<float>(origin.x - 10, y - 5, 20, 12).toNearestInt()); }
             g.setOpacity(asleep ? .38f : 1); g.drawImage(cap, juce::Rectangle<float>(60, 50).withCentre({ origin.x, y })); if (hot && !asleep) { g.setColour(juce::Colours::white.withAlpha(.14f)); g.fillRoundedRectangle(origin.x - 11, y - 11, 22, 15, 3); }
         } else {
             const bool large = spot.look == Look::big; const float r = large ? 37.0f : 21.0f, a = juce::degreesToRadians(-135 + 270 * v); const juce::Point<float> c { origin.x, origin.y - 5 }; const auto tint = juce::Colour(spot.colour);

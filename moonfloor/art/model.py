@@ -50,10 +50,10 @@ def cap(x,y,color,z=Z):
     box(x-11,y-7,x+11,y+7,z+.02,z+.24,2.5,.03,mat('cap'+color,color,.32,0,.5));box(x-9.5,y-1,x+9.5,y+1,z+.235,z+.25,.6,.004,DARK if light else WHITEP)
 caps={}
 def glow(c,on):
-    c=paintbtn(c);return mat('g'+c+str(on),c,.3,0,.6,emit=(2.6 if on else 0)) if on else mat('g'+c+'0',c,.3,0,.6)
+    c=paintbtn(c);h=TH.get('lit',c);return mat('g'+c+str(on),h,.3,0,.6,emit=1.1 if 'lit' in TH else 2.6) if on else mat('g'+c+'0',c,.3,0,.6)
 if only:
     sc.render.film_transparent=True;k=only[0]
-    if k.startswith('cap'):cap(W/2,H/2,k[3:])
+    if k.startswith('cap'):TH['cap'].clear();cap(W/2,H/2,k[3:])
     if k=='knob':knob(W/2,H/2,21)
     if k=='big':knob(W/2,H/2,37)
 else:
