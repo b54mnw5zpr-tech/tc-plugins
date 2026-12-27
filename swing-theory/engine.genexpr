@@ -1,0 +1,255 @@
+// SWING THEORY engine: records into a loop buffer, cuts it into steps,
+// then replays each step late, chopped, reversed, swapped or repitched.
+Param p_drunk(35, min=0, max=100);
+Param p_blend(35, min=0, max=100);
+Param p_pitch(0, min=0, max=12);
+Param p_sync(1, min=0, max=1);
+Param p_div(3, min=0, max=5);
+Param p_ms(125, min=20, max=1000);
+Param p_feed(0, min=0, max=90);
+Param p_mix(100, min=0, max=100);
+Data dbuf(1048576, 2);
+Data wbuf(1048576, 2);
+History h_w(0);
+History h_ph(0);
+History h_beat(0);
+History h_still(100000);
+History h_idx(0);
+History h_since(0);
+History h_curd(0);
+History h_nextd(0);
+History h_fired(1);
+History h_rel(0);
+History h_wantd(0);
+History h_retrig(0);
+History h_reps(0);
+History h_src(0);
+History h_rat(1);
+History h_fade(1);
+History h_dela(0);
+History h_rata(1);
+History h_gaina(1);
+History h_delb(0);
+History h_ratb(1);
+History h_gainb(0);
+History h_side(0);
+
+bufsize = 1048576;
+r1 = abs(noise());
+r2 = abs(noise());
+r3 = abs(noise());
+r4 = abs(noise());
+r5 = noise();
+r6 = abs(noise());
+r7 = abs(noise());
+drunk = p_drunk * 0.01;
+blend = p_blend * 0.01;
+fadelen = max(16, floor(samplerate * 0.0015));
+
+w = h_w;
+beat = h_beat;
+still = h_still;
+idx = h_idx;
+since = h_since + 1;
+curd = h_curd;
+nextd = h_nextd;
+fired = h_fired;
+rel = h_rel;
+retrig = h_retrig;
+reps = h_reps;
+src = h_src;
+rat = h_rat;
+fade = min(1, h_fade + 1 / fadelen);
+dela = h_dela + 1 - h_rata;
+rata = h_rata;
+gaina = h_gaina;
+delb = h_delb + 1 - h_ratb;
+ratb = h_ratb;
+gainb = h_gainb;
+side = h_side;
+
+// ---- clock: Live's beat phase when playing, free-running otherwise
+spb = 4;
+if (p_div < 0.5) { spb = 1; }
+else if (p_div < 1.5) { spb = 2; }
+else if (p_div < 2.5) { spb = 3; }
+else if (p_div < 3.5) { spb = 4; }
+else if (p_div < 4.5) { spb = 6; }
+else { spb = 8; }
+
+if (beat < 1) { beat = samplerate * 0.5; }
+dph = in3 - h_ph;
+if (dph > 0.0000001 && dph < 0.01) {
+	inst = 1 / dph;
+	if (still > 1000 || abs(inst - beat) > beat * 0.02) { beat = inst; }
+	else { beat = beat + (inst - beat) * 0.001; }
+	still = 0;
+} else {
+	still = min(still + 1, 100000);
+}
+
+len = beat / spb;
+tick = 0;
+if (p_sync < 0.5) {
+	spb = 4;
+	len = p_ms * 0.001 * samplerate;
+	if (since >= len) { tick = 1; idx = idx + 1; }
+} else if (still < 1000) {
+	nidx = floor(in3 * spb + 0.000001);
+	if (nidx != idx) { tick = 1; idx = nidx; }
+} else {
+	if (since >= len) { tick = 1; idx = idx + 1; }
+}
+if (idx >= spb) { idx = 0; }
+len = clip(len, 64, 200000);
+
+// ---- new step: take the lateness picked last step, pick the next one
+newd = h_wantd;
+if (tick > 0.5) {
+	since = 0;
+	fired = 0;
+	rel = 0;
+	nx = idx + 1;
+	if (nx >= spb) { nx = 0; }
+	odd = 0;
+	if (nx == 1 || nx == 3 || nx == 5 || nx == 7) { odd = 1; }
+	if (spb == 3 || spb == 6) {
+		odd = 0;
+		if (nx == 2 || nx == 5) { odd = 1; }
+	}
+	newd = nextd;
+	nextd = floor(drunk * len * (r1 * r1 * 0.14 + odd * (0.24 + r2 * 0.18)));
+	if (nextd < fadelen) { nextd = 0; }
+}
+
+go = 0;
+gogain = 1;
+godel = 0;
+gorat = 1;
+wantd = h_wantd;
+if (tick > 0.5) { wantd = newd; }
+
+if (fired < 0.5 && since >= wantd - fadelen && fade >= 1) {
+	// ---- the step starts: roll the dice
+	fired = 1;
+	curd = wantd;
+	pre = 0;
+	if (wantd > 0) { pre = fadelen; }
+	src = 0;
+	rat = 1;
+	reps = 0;
+	rev = 0;
+	if (r3 < blend * 0.85) {
+		if (r4 < 0.4) {
+			reps = 2 + floor(r6 * 2.999);
+		} else if (r4 < 0.65) {
+			rev = 1;
+		} else {
+			src = 1 + floor(r6 * 3.999);
+		}
+	}
+	if (p_pitch > 0 && r7 < 0.6) {
+		rat = pow(2, floor(r5 * p_pitch + 0.5) / 12);
+	}
+	if (rat > 1 && rev < 0.5) { src = max(max(src, 2), spb); }
+	retrig = since + len / max(reps, 1);
+	go = 1;
+	godel = since + pre + src * len;
+	// firing happens "pre" samples early and reads "pre" samples before the hit
+	gorat = rat;
+	if (rev > 0.5) { gorat = 0 - rat; godel = since; }
+} else if (fired > 0.5 && reps > 1 && since >= retrig && since < len - fadelen && fade >= 1) {
+	// ---- stutter: jump back to the top of the same slice
+	go = 1;
+	godel = since + src * len;
+	gorat = rat;
+	retrig = retrig + len / reps;
+} else if (fired > 0.5 && rel < 0.5 && nextd > curd && since >= len + curd - fadelen && fade >= 1) {
+	// ---- next hit is late: duck out so the on-grid hit does not leak
+	rel = 1;
+	go = 1;
+	gogain = 0;
+	godel = since;
+	gorat = 1;
+} else if (fired < 0.5 && rel < 0.5 && wantd > curd && since + fadelen >= curd && fade >= 1) {
+	rel = 1;
+	go = 1;
+	gogain = 0;
+	godel = since;
+	gorat = 1;
+}
+
+if (go > 0.5) {
+	fade = 0;
+	if (side < 0.5) {
+		side = 1; delb = godel; ratb = gorat; gainb = gogain;
+	} else {
+		side = 0; dela = godel; rata = gorat; gaina = gogain;
+	}
+}
+
+// ---- record input plus last step's output
+fpos = w - floor(len);
+if (fpos < 0) { fpos = fpos + bufsize; }
+fbl = tanh(peek(wbuf, fpos, 0) * p_feed * 0.01);
+fbr = tanh(peek(wbuf, fpos, 1) * p_feed * 0.01);
+poke(dbuf, in1 + fbl, w, 0);
+poke(dbuf, in2 + fbr, w, 1);
+
+// ---- two play heads, crossfaded
+dela = clip(dela, 0, bufsize - 8);
+delb = clip(delb, 0, bufsize - 8);
+pa = w - dela;
+if (pa < 0) { pa = pa + bufsize; }
+ia = floor(pa);
+fa = pa - ia;
+ja = ia + 1;
+if (ja >= bufsize) { ja = 0; }
+if (ia >= bufsize) { ia = 0; }
+pb = w - delb;
+if (pb < 0) { pb = pb + bufsize; }
+ib = floor(pb);
+fb = pb - ib;
+jb = ib + 1;
+if (jb >= bufsize) { jb = 0; }
+if (ib >= bufsize) { ib = 0; }
+al = (peek(dbuf, ia, 0) * (1 - fa) + peek(dbuf, ja, 0) * fa) * gaina;
+ar = (peek(dbuf, ia, 1) * (1 - fa) + peek(dbuf, ja, 1) * fa) * gaina;
+bl = (peek(dbuf, ib, 0) * (1 - fb) + peek(dbuf, jb, 0) * fb) * gainb;
+br = (peek(dbuf, ib, 1) * (1 - fb) + peek(dbuf, jb, 1) * fb) * gainb;
+xb = fade;
+if (side < 0.5) { xb = 1 - fade; }
+wl = al * (1 - xb) + bl * xb;
+wr = ar * (1 - xb) + br * xb;
+poke(wbuf, wl, w, 0);
+poke(wbuf, wr, w, 1);
+
+wet = p_mix * 0.01;
+out1 = in1 * (1 - wet) + wl * wet;
+out2 = in2 * (1 - wet) + wr * wet;
+
+w = w + 1;
+if (w >= bufsize) { w = 0; }
+h_w = w;
+h_ph = in3;
+h_beat = beat;
+h_still = still;
+h_idx = idx;
+h_since = since;
+h_curd = curd;
+h_nextd = nextd;
+h_fired = fired;
+h_rel = rel;
+h_wantd = wantd;
+h_retrig = retrig;
+h_reps = reps;
+h_src = src;
+h_rat = rat;
+h_fade = fade;
+h_dela = dela;
+h_rata = rata;
+h_gaina = gaina;
+h_delb = delb;
+h_ratb = ratb;
+h_gainb = gainb;
+h_side = side;
