@@ -1,0 +1,35 @@
+// Build: g++ -O2 -std=c++17 -I../src engine_test.cpp -o t. Run: ./t checks | ./t levels (prints Levels.h) | ./t demo out.wav
+#include "Engine.h"
+#include "Presets.h"
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+using namespace liltc;
+#define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); std::exit(1); } } while (0)
+struct Buf { std::vector<float> l, r; };
+static void run(Engine& e, Buf& b, double s, double sr) { size_t n = size_t(s * sr), o = b.l.size(); b.l.resize(o + n); b.r.resize(o + n); e.render(&b.l[o], &b.r[o], int(n)); }
+static float peak(const Buf& b, size_t from = 0) { float p = 0; for (size_t i = from; i < b.l.size(); ++i) { CHECK(std::isfinite(b.l[i]) && std::isfinite(b.r[i])); p = std::max({ p, std::abs(b.l[i]), std::abs(b.r[i]) }); } return p; }
+static float loud(const Buf& b, double sr) { size_t w = size_t(sr * .1); double best = 0; for (size_t o = 0; o + w <= b.l.size(); o += w / 2) { double s = 0; for (size_t i = o; i < o + w; ++i) s += b.l[i] * b.l[i] + b.r[i] * b.r[i]; best = std::max(best, s / double(2 * w)); } return float(10 * std::log10(best + 1e-20)); }
+static double pitch(const Buf& b, double sr, double lo, double hi) { double best = 0, f0 = 0; size_t N = std::min(b.l.size(), size_t(sr)); for (double f = lo; f < hi; f += .1) { double a = 0, c = 0; for (size_t i = 0; i < N; ++i) { double w = .5 - .5 * std::cos(twoPi * double(i) / double(N)), x = (b.l[i] + b.r[i]) * w; a += x * std::cos(2 * M_PI * f * double(i) / sr); c += x * std::sin(2 * M_PI * f * double(i) / sr); } if (a * a + c * c > best) { best = a * a + c * c; f0 = f; } } return f0; }
+static Buf play(int p, double sr = 44100, double hold = 1.5, double tail = 1, float vol = 999) { Engine e; Values v = valuesOf(p); if (vol < 900) v[volume] = vol; e.set(v); e.prepare(sr); Buf b; if (std::string(presets[p].group) == "Bass") e.noteOn(36, .8f); else if (std::string(presets[p].group) == "Leads") e.noteOn(67, .8f); else for (int n : { 48, 55, 60, 64 }) e.noteOn(n, .8f); run(e, b, hold, sr); e.allOff(); run(e, b, tail, sr); return b; }
+int main(int argc, char** argv) {
+    const std::string mode = argc > 1 ? argv[1] : "checks";
+    if (mode == "levels") { std::printf("// Made by test/engine_test.cpp so every sound is about equally loud\n#pragma once\nnamespace liltc { inline constexpr float levels[] = {"); for (int i = 0; i < numPresets; ++i) { Buf b = play(i, 44100, 4, .1, 0); std::printf("%s%.1ff", i ? ", " : " ", double(std::clamp(std::min(-15.0f - loud(b, 44100), -1.5f - 20 * std::log10(peak(b))), -30.0f, 11.5f))); } std::puts(" }; }"); return 0; }
+    if (mode == "demo") {
+        const double sr = 44100; Buf all; for (int i = 0; i < numPresets; ++i) { Buf b = play(i, sr, 2.2, 1.3); all.l.insert(all.l.end(), b.l.begin(), b.l.end()); all.r.insert(all.r.end(), b.r.begin(), b.r.end()); }
+        FILE* f = std::fopen(argv[2], "wb"); auto w = [&](uint32_t v, int n) { std::fwrite(&v, 1, size_t(n), f); }; uint32_t d = uint32_t(all.l.size() * 4); std::fputs("RIFF", f); w(36 + d, 4); std::fputs("WAVEfmt ", f); w(16, 4); w(1, 2); w(2, 2); w(44100, 4); w(176400, 4); w(4, 2); w(16, 2); std::fputs("data", f); w(d, 4);
+        for (size_t i = 0; i < all.l.size(); ++i) for (float x : { all.l[i], all.r[i] }) { int16_t q = int16_t(std::clamp(x, -1.f, 1.f) * 32767); std::fwrite(&q, 2, 1, f); }
+        std::fclose(f); return 0;
+    }
+    if (mode == "presets") { for (int i = 0; i < numPresets; ++i) { Buf b = play(i); size_t n = b.l.size(); double hi = 0, tot = 1e-12; for (size_t k = 1; k < n; ++k) { hi += std::pow(b.l[k] - b.l[k - 1], 2); tot += b.l[k] * b.l[k]; } Buf late; late.l.assign(b.l.begin() + 48000, b.l.begin() + 62000); late.r.assign(b.r.begin() + 48000, b.r.begin() + 62000); std::printf("%-20s %-6s vol %5.1f loud %5.1f peak %.2f bright %5.0f Hz, after 1.2s %5.1f\n", presets[i].name, presets[i].group, double(valuesOf(i)[volume]), double(loud(b, 44100)), double(peak(b)), std::sqrt(hi / tot) * 44100 / twoPi, double(loud(late, 44100))); CHECK(peak(b) < 1); CHECK(loud(b, 44100) > -24); } return 0; }
+    for (double sr : { 44100., 48000., 96000. }) {
+        Values v = initial(); v[sub] = v[drift] = v[detune] = v[chorus] = v[reverb] = 0; Engine e; e.set(v); e.prepare(sr); Buf q; run(e, q, .1, sr); CHECK(peak(q) < 1e-6f);
+        Buf b; e.noteOn(69, 1); run(e, b, 1, sr); double f = pitch(b, sr, 430, 450); std::printf("%.0f: A4 = %.1f Hz\n", sr, f); CHECK(std::abs(f - 440) < .5);
+        e.noteOff(69); run(e, b, 2, sr); CHECK(peak(b, b.l.size() - 500) < 1e-3f); CHECK(e.active() == 0);
+    }
+    { Random r; for (int t = 0; t < 250; ++t) { Engine e; Values v = initial(); for (size_t i = 0; i < count; ++i) { float a = i < patch0 ? info[i].lo : -1, z = i < patch0 ? info[i].hi : 1, u = r.next(); v[i] = t & 1 ? (u > 0 ? z : a) : a + (z - a) * (u * .5f + .5f); } v[volume] = 0; e.set(v); e.prepare(t % 3 ? 44100 : 96000); Buf b; for (int k = 0; k < 13; ++k) e.noteOn(20 + k * 8, 1); e.pitchBend(12); e.modWheel(1); e.aftertouch(1); run(e, b, .25, 44100); e.set(initial()); run(e, b, .1, 44100); CHECK(peak(b) < 8); } std::puts("250 random and extreme settings: no blow-ups"); }
+    { Engine e; e.prepare(48000); Buf b; e.pedal(true); e.noteOn(60, 1); e.noteOff(60); run(e, b, 2, 48000); CHECK(e.active() == 1); e.pedal(false); run(e, b, 2, 48000); CHECK(e.active() == 0); }
+    { Engine e; e.set(valuesOf(11)); e.prepare(48000); Buf b; for (int k = 0; k < 10; ++k) e.noteOn(48 + k * 3, 1); auto t = std::chrono::steady_clock::now(); run(e, b, 8, 48000); std::printf("10 notes at once: %.1f%% of one core\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count() / .08); }
+    std::puts("ALL PASS");
+}

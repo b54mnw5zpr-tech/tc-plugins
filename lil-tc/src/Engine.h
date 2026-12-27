@@ -1,0 +1,181 @@
+// Lil TC's sound engine. Plain C++, no JUCE, so it can be tested on its own.
+#pragma once
+#include "Params.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+namespace liltc {
+constexpr float twoPi = 6.283185307f;
+struct Random { uint32_t s = 0x9d2c5681; float next() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return float(s) / 2147483648.0f - 1.0f; } };
+
+// Rounds off hard edges so high notes stay smooth instead of fizzy
+inline float blep(float t, float dt) {
+    if (t < dt) { t /= dt; return t + t - t * t - 1; }
+    if (t > 1 - dt) { t = (t - 1) / dt; return t * t + t + t + 1; }
+    return 0;
+}
+// 0 sine, 1/3 triangle, 2/3 saw, 1 square, and everything in between
+inline float wave(float p, float dt, float shape) {
+    const float s = shape * 3;
+    auto saw = [&] { return (2 * p - 1 - blep(p, dt)) * 0.8f; };
+    auto tri = [&] { return p < 0.5f ? 4 * p - 1 : 3 - 4 * p; };
+    if (s < 1) return -std::cos(twoPi * p) * (1 - s) + tri() * s;
+    if (s < 2) return tri() * (2 - s) + saw() * (s - 1);
+    float h = p + 0.5f; if (h >= 1) h -= 1;
+    const float square = ((p < 0.5f ? -1.0f : 1.0f) - blep(p, dt) + blep(h, dt)) * 0.62f;
+    return saw() * (3 - s) + square * (s - 2);
+}
+// Four-stage ladder low-pass with the soft clipping that makes analog filters sound warm
+struct Ladder {
+    float z[4] {};
+    float run(float x, float g, float k, float push) {
+        const float G = g / (1 + g), i = 1 / (1 + g);
+        const float S = ((z[0] * G + z[1]) * G + z[2]) * G * i + z[3] * i;
+        const float in = x * push * (1 + 0.45f * k), G4 = G * G * G * G;
+        const float y4 = (G4 * in + S) / (1 + k * G4);
+        float u = std::tanh(in - k * y4);
+        for (float& s : z) { const float v = (u - s) * G; u = v + s; s = u + v; }
+        return u;
+    }
+};
+struct Voice {
+    int note = -1; bool held = false, pedal = false, on = false; int stage = 0; uint64_t age = 0;
+    float env = 0, fenv = 0, vel = 0, random = 0, pitch = 60, pa = 0, pb = 0, ps = 0, lfo = 0, pink = 0; bool frise = false;
+    float wander[3] {}, aim[3] {}, tolerance = 0; int wanderCount = 0;
+    float dtA = 0, dtB = 0, g = 0, fm = 0, sA = 0, sB = 0, gl = 0, gr = 0; bool fresh = true; Ladder filter;
+};
+class Engine {
+public:
+    static constexpr int numVoices = 10, chunk = 8;
+    void prepare(double rate) {
+        sr = float(rate); osr = sr * 2;
+        for (auto& v : voices) v = Voice {};
+        wheel = pressure = bend = 0; sustainPedal = false; lastPitch = -1; cur = target; fill = chunk;
+        auto size = [this](std::vector<float>& b, float s) { b.assign(size_t(s * sr) + 8, 0.0f); };
+        size(cho, .05f); size(ecL, 1.35f); size(ecR, 1.35f); choPos = ecPos = 0;
+        const float len[8] = { .0371f, .0419f, .0467f, .0533f, .0593f, .0677f, .0769f, .0883f }, ap[4] = { .0051f, .0067f, .0113f, .0127f };
+        for (size_t i = 0; i < 8; ++i) { size(line[i], len[i]); linePos[i] = 0; damp[i] = 0; }
+        for (size_t i = 0; i < 4; ++i) { size(diff[i], ap[i]); diffPos[i] = 0; }
+        std::fill(std::begin(hL), std::end(hL), 0.0f); std::fill(std::begin(hR), std::end(hR), 0.0f); hPos = 0;
+        ecTime = cur[echoTime]; lpL = lpR = 0; choLfo = verbLfo = 0; dcX[0] = dcX[1] = dcY[0] = dcY[1] = 0;
+    }
+    void set(const Values& v) { target = v; }
+    void pitchBend(float semitones) { bend = semitones; }
+    void modWheel(float x) { wheel = x; }
+    void aftertouch(float x) { pressure = x; }
+    void pedal(bool d) { sustainPedal = d; if (!d) for (auto& v : voices) if (v.pedal) { v.pedal = false; if (!v.held) v.stage = 3; } }
+    void allOff() { sustainPedal = false; for (auto& v : voices) { v.held = v.pedal = false; v.stage = 3; } }
+    int active() const { int n = 0; for (auto& v : voices) n += v.on; return n; }
+    void noteOn(int note, float velocity) {
+        Voice* v = nullptr;
+        for (auto& x : voices) if (x.on && x.note == note) v = &x;
+        if (!v) for (auto& x : voices) if (!x.on && (!v || x.age < v->age)) v = &x;
+        if (!v) for (auto& x : voices) if (x.stage == 3 && (!v || x.env < v->env)) v = &x;
+        if (!v) for (auto& x : voices) if (!v || x.age < v->age) v = &x;
+        if (!v->on) { v->env = 0; v->fenv = 0; v->filter = Ladder {}; v->pa = .25f; v->pb = std::abs(rng.next()); v->ps = .25f; v->fresh = true; for (float& w : v->wander) w = rng.next(); }
+        v->pitch = target[glide] > .002f && lastPitch >= 0 ? lastPitch : float(note); lastPitch = float(note);
+        v->note = note; v->vel = velocity; v->held = true; v->pedal = false; v->on = true; v->stage = 1; v->frise = true; v->age = ++clock;
+        v->random = rng.next(); v->tolerance = rng.next(); v->lfo = std::abs(rng.next()); v->wanderCount = 0;
+    }
+    void noteOff(int note) { for (auto& v : voices) if (v.held && v.note == note) { v.held = false; if (sustainPedal) v.pedal = true; else v.stage = 3; } }
+
+    void render(float* L, float* R, int n) {
+        for (int i = 0; i < n; ++i) {
+            if (fill >= chunk) { block(); fill = 0; }
+            float l = outL[fill], r = outR[fill]; ++fill; effects(l, r);
+            const float gain = std::pow(10.0f, cur[volume] * .05f) * 1.8f;
+            L[i] = dc(0, l) * gain; R[i] = dc(1, r) * gain;
+        }
+    }
+private:
+    static float coef(float seconds, float rate) { return 1 - std::exp(-1 / (std::max(.0005f, seconds) * rate)); }
+    void block() {
+        const float ease = 1 - std::exp(-float(chunk) / (.012f * sr));
+        for (size_t i = 0; i < count; ++i) cur[i] += (target[i] - cur[i]) * ease;
+        for (int i = 0; i < chunk * 2; ++i) busL[i] = busR[i] = 0;
+        for (auto& v : voices) if (v.on) voice(v);
+        for (int i = 0; i < chunk; ++i) {   // back down to normal rate through a steep filter
+            for (int k = 0; k < 2; ++k) { hL[hPos] = hL[hPos + taps] = std::tanh(busL[i * 2 + k] * .34f); hR[hPos] = hR[hPos + taps] = std::tanh(busR[i * 2 + k] * .34f); hPos = (hPos + 1) % taps; }
+            float l = 0, r = 0; for (int t = 0; t < taps; ++t) { l += hL[hPos + t] * fir()[t]; r += hR[hPos + t] * fir()[t]; }
+            outL[i] = l; outR[i] = r;
+        }
+    }
+    void voice(Voice& v) {
+        const float dtc = float(chunk) / sr;
+        if (v.frise) { v.fenv += dtc / std::max(.001f, cur[attack]); if (v.fenv >= 1) { v.fenv = 1; v.frise = false; } }
+        else v.fenv *= std::exp(-dtc * 3 / cur[snap]);
+        v.lfo += cur[lfoRate] * dtc; v.lfo -= std::floor(v.lfo);
+        if (--v.wanderCount <= 0) { v.wanderCount = int((.3f + .3f * std::abs(rng.next())) / dtc); for (float& a : v.aim) a = rng.next(); }
+        for (int i = 0; i < 3; ++i) v.wander[i] += (v.aim[i] - v.wander[i]) * dtc * 3;
+        const float src[4] = { std::sin(twoPi * v.lfo), v.fenv, v.random, v.vel * 2 - 1 };
+        float m[5] {}; for (int s = 0; s < 4; ++s) for (int d = 0; d < 5; ++d) m[d] += src[s] * cur[size_t(cable(s, d))];
+        float pm = 0; for (int s = 0; s < 4; ++s) { const float a = cur[size_t(cable(s, 0))]; pm += src[s] * a * std::abs(a) * 36; }  // gentle near zero
+        v.pitch += (float(v.note) - v.pitch) * (cur[glide] > .002f ? 1 - std::exp(-dtc * 4 / cur[glide]) : 1);
+        const float d = cur[drift], base = v.pitch + bend + pm + wheel * .35f * std::sin(twoPi * v.lfo);
+        auto step = [this](float n) { return std::min(.24f, 440 * std::exp2((n - 69) / 12) / osr); };
+        const float dA = step(base - cur[detune] * .005f + d * .13f * v.wander[0]), dB = step(base + cur[tuneB] + cur[detune] * .005f + d * .13f * v.wander[1]);
+        const float oct = cur[envAmt] * std::abs(cur[envAmt]) * 7 * v.fenv * (.4f + .6f * v.vel) + m[2] * 4 + (v.pitch - 60) / 12 * .45f + pressure * 1.5f + d * (.12f * v.wander[2] + .15f * v.tolerance) + (v.vel - .7f) * .6f;
+        const float hz = std::clamp(cur[cutoff] * std::exp2(oct), 25.0f, std::min(20000.0f, osr * .4f));
+        const float g1 = std::tan(twoPi * .5f * hz / osr), f1 = std::clamp(cur[fm] * cur[fm] * 1.6f + m[3] * std::abs(m[3]) * 1.6f, 0.0f, 3.0f);
+        const float s1 = std::clamp(cur[shapeA] + m[1] * .7f, 0.0f, 1.0f), s2 = std::clamp(cur[shapeB] + m[1] * .7f, 0.0f, 1.0f);
+        const float spread = float(int(v.age % 5) - 2) * .16f, pan = std::clamp(spread + m[4], -1.0f, 1.0f) * .7854f + .7854f;
+        const float amp = .35f + .65f * v.vel, gl1 = std::cos(pan) * amp, gr1 = std::sin(pan) * amp;
+        if (v.fresh) { v.dtA = dA; v.dtB = dB; v.g = g1; v.fm = f1; v.sA = s1; v.sB = s2; v.gl = gl1; v.gr = gr1; v.fresh = false; }
+        constexpr float w = 1.0f / (chunk * 2);
+        const float iA = (dA - v.dtA) * w, iB = (dB - v.dtB) * w, ig = (g1 - v.g) * w, ifm = (f1 - v.fm) * w, i1 = (s1 - v.sA) * w, i2 = (s2 - v.sB) * w, il = (gl1 - v.gl) * w, ir = (gr1 - v.gr) * w;
+        const float ca = coef(cur[attack] * .62f, osr), cd = coef(cur[decay] * .33f, osr), cr = coef(cur[release] * .22f, osr);
+        const float k = cur[reso] * 4.05f, push = .55f + cur[drive] * cur[drive] * 5, makeup = 1.35f / (.62f + push * .55f);
+        const float lvA = std::cos(cur[blend] * 1.5708f), lvB = std::sin(cur[blend] * 1.5708f), nz = cur[noise] * cur[noise] * .9f;
+        for (int i = 0; i < chunk * 2; ++i) {
+            v.dtA += iA; v.dtB += iB; v.g += ig; v.fm += ifm; v.sA += i1; v.sB += i2; v.gl += il; v.gr += ir;
+            if (v.stage == 1) { v.env += (1.25f - v.env) * ca; if (v.env >= 1) { v.env = 1; v.stage = 2; } }
+            else if (v.stage == 2) v.env += (cur[sustain] - v.env) * cd;
+            else v.env -= v.env * cr;
+            v.pa += v.dtA; if (v.pa >= 1) v.pa -= 1; v.pb += v.dtB; if (v.pb >= 1) v.pb -= 1; v.ps += v.dtA * .5f; if (v.ps >= 1) v.ps -= 1;
+            float p = v.pa; if (v.fm > .0005f) { p += v.fm * std::sin(twoPi * v.pb); p -= std::floor(p); }
+            const float white = rng.next(); v.pink += (white - v.pink) * .12f;
+            const float x = wave(p, v.dtA, v.sA) * lvA + wave(v.pb, v.dtB, v.sB) * lvB + wave(v.ps, v.dtA * .5f, .8f) * cur[sub] * .9f + (v.pink * 1.6f + white * .25f) * nz;
+            const float y = v.filter.run(x, v.g, k, push) * makeup * v.env;
+            busL[i] += y * v.gl; busR[i] += y * v.gr;
+        }
+        if (v.stage == 3 && v.env < .0001f) { v.on = false; v.env = 0; }
+        if (v.stage == 2 && cur[sustain] < .001f && v.env < .0001f) { v.on = false; v.held = false; v.env = 0; }
+    }
+    static float tap(const std::vector<float>& b, size_t pos, float back) {
+        const float n = float(b.size()); float p = float(pos) - back; if (p < 0) p += n;
+        const size_t i = std::min(size_t(p), b.size() - 1); const float f = p - float(i); return b[i] * (1 - f) + b[i + 1 == b.size() ? 0 : i + 1] * f;
+    }
+    void effects(float& l, float& r) {
+        const float c = cur[chorus], e = cur[echo], w = cur[reverb];
+        cho[choPos] = (l + r) * .5f; choLfo += .47f / sr; if (choLfo >= 1) choLfo -= 1;
+        const float a = std::sin(twoPi * choLfo), b = std::sin(twoPi * choLfo * 1.0f + 1.9f);
+        const float wetL = tap(cho, choPos, sr * (.0125f + .0032f * a)), wetR = tap(cho, choPos, sr * (.0165f + .0032f * b));
+        l = l * (1 - .25f * c) + wetL * .75f * c; r = r * (1 - .25f * c) + wetR * .75f * c; if (++choPos == cho.size()) choPos = 0;
+        ecTime += (cur[echoTime] - ecTime) * (6 / sr);   // turning the knob bends the echoes like tape
+        const float back = ecTime * sr, dl = tap(ecL, ecPos, back), dr = tap(ecR, ecPos, back), fb = .25f + .45f * e, tone = .32f * 48000 / sr;
+        lpL += (dl - lpL) * std::min(1.0f, tone); lpR += (dr - lpR) * std::min(1.0f, tone);
+        ecL[ecPos] = std::tanh((l + r) * .5f + lpR * fb); ecR[ecPos] = std::tanh(lpL * (e > .001f ? .95f : 0)); if (++ecPos == ecL.size()) ecPos = 0;
+        l += lpL * e * .75f; r += lpR * e * .75f;
+        float in[2] = { l, r };
+        for (size_t i = 0; i < 4; ++i) { auto& q = diff[i]; float& s = q[diffPos[i]]; float& x = in[i & 1]; const float o = s - .6f * x; s = x + .6f * o; x = o; if (++diffPos[i] == q.size()) diffPos[i] = 0; }
+        verbLfo += .31f / sr; if (verbLfo >= 1) verbLfo -= 1;
+        float x[8], sum = 0;
+        for (size_t i = 0; i < 8; ++i) { const float read = i < 2 ? tap(line[i], linePos[i], float(line[i].size()) - 14 + 9 * std::sin(twoPi * verbLfo + float(i) * 2)) : line[i][linePos[i]]; damp[i] += (read - damp[i]) * std::min(1.0f, .42f * 48000 / sr); x[i] = damp[i]; sum += x[i]; }
+        const float hold = .76f + .185f * w;
+        for (size_t i = 0; i < 8; ++i) { line[i][linePos[i]] = (x[i] - sum * .25f) * hold + in[i & 1] * .3f; if (++linePos[i] == line[i].size()) linePos[i] = 0; }
+        l = l * (1 - .3f * w) + (x[0] - x[2] + x[4] + x[6]) * w * .7f; r = r * (1 - .3f * w) + (x[1] + x[3] - x[5] + x[7]) * w * .7f;
+    }
+    float dc(int c, float x) { const float y = x - dcX[c] + (1 - 60 / sr) * dcY[c]; dcX[c] = x; dcY[c] = y; return y; }
+    static constexpr int taps = 47;
+    static const float* fir() {
+        static const std::array<float, taps> h = [] { std::array<float, taps> t {}; float s = 0; for (int i = 0; i < taps; ++i) { const float n = float(i - taps / 2), wn = .42f - .5f * std::cos(twoPi * float(i) / (taps - 1)) + .08f * std::cos(2 * twoPi * float(i) / (taps - 1)); t[size_t(i)] = (n == 0 ? .46f : std::sin(twoPi * .23f * n) / (twoPi * .5f * n)) * wn; s += t[size_t(i)]; } for (float& x : t) x /= s; return t; }();
+        return h.data();
+    }
+    float sr = 48000, osr = 96000, wheel = 0, pressure = 0, bend = 0, lastPitch = -1; bool sustainPedal = false; uint64_t clock = 0;
+    Values target = initial(), cur = initial(); std::array<Voice, numVoices> voices; Random rng;
+    float busL[chunk * 2] {}, busR[chunk * 2] {}, outL[chunk] {}, outR[chunk] {}, hL[taps * 2] {}, hR[taps * 2] {}; int hPos = 0, fill = chunk;
+    std::vector<float> cho, ecL, ecR; size_t choPos = 0, ecPos = 0; float choLfo = 0, verbLfo = 0, ecTime = .35f, lpL = 0, lpR = 0, dcX[2] {}, dcY[2] {};
+    std::array<std::vector<float>, 8> line; std::array<size_t, 8> linePos {}; std::array<float, 8> damp {}; std::array<std::vector<float>, 4> diff; std::array<size_t, 4> diffPos {};
+};
+}
