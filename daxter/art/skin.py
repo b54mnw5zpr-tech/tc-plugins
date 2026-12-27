@@ -7,7 +7,7 @@ src=sys.argv[1];M=json.load(open(src+'/map.json'));s=M['ss'];im=lambda n:Image.o
 for f in('base','lit'):im(f).save(f'{D}/{f}.jpg',quality=90,subsampling=0)
 b,h=im('base'),im('hot');d=np.asarray(Image.fromarray(np.abs(np.asarray(h).astype(int)-np.asarray(b)).max(2).astype('uint8')).filter(ImageFilter.GaussianBlur(9))).astype(float)
 m=np.clip((d-6)/12,0,1);ys,xs=np.where(m>.02);bx=[int(max(0,xs.min()-4))//s*s,int(max(0,ys.min()-4))//s*s,int(min(b.width,xs.max()+5)),int(min(b.height,ys.max()+5))]
-o=h.convert('RGBA');o.putalpha(Image.fromarray((m*255).astype('uint8')));o=o.crop(bx);a=np.asarray(o).copy();a[a[...,3]==0]=0;Image.fromarray(a).save(f'{D}/hot.webp') if 0 else (Image.fromarray(a[...,:3]).save(f'{D}/hot.jpg',quality=90,subsampling=0),Image.fromarray(a[...,3]).resize((o.width//4,o.height//4)).save(f'{D}/hotmask.png',optimize=True))
+o=h.convert('RGBA');o.putalpha(Image.fromarray((m*255).astype('uint8')));o=o.crop(bx);a=np.asarray(o);Image.fromarray(a[...,:3]).save(f'{D}/hot.jpg',quality=90,subsampling=0),Image.fromarray(a[...,3]).resize((o.width//4,o.height//4)).save(f'{D}/hotmask.png',optimize=True)
 def sheet(n,count,cols):
     a=[im(f'{n}{i:02d}') for i in range(count)];w,h=a[0].size;o=Image.new('RGB',(w*cols,h*-(-count//cols)))
     for i,x in enumerate(a):o.paste(x,(i%cols*w,i//cols*h))

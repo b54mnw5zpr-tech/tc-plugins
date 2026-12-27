@@ -18,3 +18,8 @@ juce_add_binary_data(DaxArt SOURCES art/base.jpg art/lit.jpg art/hot.jpg art/hot
 target_sources(Daxter PRIVATE src/Plugin.cpp)
 target_compile_definitions(Daxter PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(Daxter PRIVATE DaxArt juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
+option(DAX_TEST "Also build the program that uses the finished plugin by hand" OFF)
+if(DAX_TEST)
+  add_executable(dax_test test/plugin_test.cpp)
+  target_link_libraries(dax_test PRIVATE Daxter DaxArt)
+endif()

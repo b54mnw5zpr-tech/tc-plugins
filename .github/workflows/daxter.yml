@@ -1,0 +1,67 @@
+name: Build Daxter for Mac
+on:
+  push:
+    branches: [main]
+    paths: ['daxter/**', '.github/workflows/daxter.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: daxter
+env:
+  P: Daxter
+jobs:
+  mac:
+    # Any of these can build the same Intel + Apple plugin; the first one done publishes, so one busy queue never holds up an update
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: git clone -q --depth 1 --branch 8.0.10 https://github.com/juce-framework/JUCE "$RUNNER_TEMP/JUCE"
+      - name: Test the sound engine
+        run: |
+          set -e
+          for t in engine knob random; do clang++ -O2 -std=c++17 daxter/test/${t}_test.cpp -o /tmp/$t & done; wait
+          { for p in 0 1 2 3; do echo "/tmp/engine x $p 4"; done; echo '/tmp/knob controls'; echo '/tmp/knob hands'; for p in 0 1; do echo "/tmp/knob limits $p 2"; echo "/tmp/random $p"; done; } | xargs -P 3 -I{} sh -c '{}'
+      - name: Build
+        run: |
+          cmake -S daxter -B build -G Xcode -DJUCE_DIR="$RUNNER_TEMP/JUCE" -DDAX_TEST=ON
+          cmake --build build --config Release --target ${P}_VST3 ${P}_AU dax_test -- -quiet
+      - name: Check
+        run: |
+          set -eo pipefail
+          cd build/${P}_artefacts/Release
+          for p in "VST3/$P.vst3" "AU/$P.component"; do
+            codesign --force --deep -s - "$p"; codesign --verify --deep "$p"
+            lipo -archs "$p/Contents/MacOS/$P"; otool -l "$p/Contents/MacOS/$P" | grep -A3 "LC_BUILD_VERSION\|LC_VERSION_MIN" | grep -E "minos|version" || true
+          done
+          mkdir -p ~/Library/Audio/Plug-Ins/Components && cp -R "AU/$P.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aumu Dax1 Tcpl | tail -5
+          curl -fsSL -o "$RUNNER_TEMP/pv.zip" https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q "$RUNNER_TEMP/pv.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/pluginval.app/Contents/MacOS/pluginval" --strictness-level 10 --validate-in-process --validate "$PWD/VST3/$P.vst3" | tail -15
+      - name: Use every control by hand
+        run: |
+          set -e; T=$(find build -name dax_test -type f -perm +111 | head -1); mkdir -p "$RUNNER_TEMP/shots"
+          for w in hands host life rates; do mkdir -p "$RUNNER_TEMP/h_$w"; HOME="$RUNNER_TEMP/h_$w" CFFIXED_USER_HOME="$RUNNER_TEMP/h_$w" "$T" $w "$RUNNER_TEMP/shots"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'pictures-${{ matrix.os }}', path: '${{ runner.temp }}/shots', retention-days: 5 }
+      - name: Publish to dist
+        if: hashFiles('daxter/release') != ''
+        run: |
+          set -e
+          A=build/${P}_artefacts/Release; T="$RUNNER_TEMP/out"; mkdir -p "$T"
+          ditto -c -k --keepParent "$A/VST3/$P.vst3" "$T/$P.vst3.zip"; ditto -c -k --keepParent "$A/AU/$P.component" "$T/$P.component.zip"
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for try in 1 2 3 4 5; do   # start from the newest every time, so two plugins finishing together never trip over each other
+            git fetch -q origin main && git reset -q --hard origin/main
+            if [ "$(cat dist/.daxter-build 2>/dev/null)" = "$GITHUB_SHA" ]; then echo "Another Mac already published this version"; exit 0; fi
+            cp "$T"/*.zip dist/; for f in "$P.vst3.zip" "$P.component.zip"; do grep -qx "$f" dist/manifest.txt || echo "$f" >> dist/manifest.txt; done
+            echo "$GITHUB_SHA" > dist/.daxter-build; bash share/make-sums.sh
+            git add dist && git commit -q -m "Update $P build" && git push -q origin HEAD:main && exit 0; sleep 4
+          done; exit 1
