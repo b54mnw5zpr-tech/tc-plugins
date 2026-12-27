@@ -30,6 +30,12 @@ int main(int argc, char** argv) {
     }
     { Random r; for (int t = 0; t < 250; ++t) { Engine e; Values v = initial(); for (size_t i = 0; i < count; ++i) { float a = i < patch0 ? info[i].lo : -1, z = i < patch0 ? info[i].hi : 1, u = r.next(); v[i] = t & 1 ? (u > 0 ? z : a) : a + (z - a) * (u * .5f + .5f); } v[volume] = 0; e.set(v); e.prepare(t % 3 ? 44100 : 96000); Buf b; for (int k = 0; k < 13; ++k) e.noteOn(20 + k * 8, 1); e.pitchBend(12); e.modWheel(1); e.aftertouch(1); run(e, b, .25, 44100); e.set(initial()); run(e, b, .1, 44100); CHECK(peak(b) < 8); } std::puts("250 random and extreme settings: no blow-ups"); }
     { Engine e; e.prepare(48000); Buf b; e.pedal(true); e.noteOn(60, 1); e.noteOff(60); run(e, b, 2, 48000); CHECK(e.active() == 1); e.pedal(false); run(e, b, 2, 48000); CHECK(e.active() == 0); }
+    {   // play a bright high saw and measure anything that is not a true harmonic (digital fizz)
+        const double sr = 48000, f = 2093.0045; Values v = initial(); v[sub] = v[drift] = v[detune] = v[chorus] = v[reverb] = v[envAmt] = v[blend] = 0; v[cutoff] = 18000; v[sustain] = 1; v[reso] = v[drive] = 0;
+        Engine e; e.set(v); e.prepare(sr); Buf b; e.noteOn(96, 1); run(e, b, 1.5, sr); const size_t N = 24000, o = 40000; double harm = 0, junk = 0;
+        for (double q = 100; q < 16000; q += 40.0) { double x = q; const double near = std::round(q / f) * f; const bool h = near > 0 && std::abs(q - near) < 21; if (h) x = near; double a = 0, c = 0; for (size_t i = 0; i < N; ++i) { const double w = .42 - .5 * std::cos(2 * M_PI * double(i) / N) + .08 * std::cos(4 * M_PI * double(i) / N), y = w * b.l[o + i]; a += y * std::cos(2 * M_PI * x * double(i) / sr); c += y * std::sin(2 * M_PI * x * double(i) / sr); } const double p = a * a + c * c; if (h) harm = std::max(harm, p); else if (std::abs(q - near) > 60) junk = std::max(junk, p); }
+        const double dB = 10 * std::log10(junk / harm); std::printf("digital fizz on a high note: %.0f dB below the sound\n", -dB); CHECK(dB < -50);
+    }
     { Engine e; e.set(valuesOf(11)); e.prepare(48000); Buf b; for (int k = 0; k < 10; ++k) e.noteOn(48 + k * 3, 1); auto t = std::chrono::steady_clock::now(); run(e, b, 8, 48000); std::printf("10 notes at once: %.1f%% of one core\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count() / .08); }
     std::puts("ALL PASS");
 }

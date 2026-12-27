@@ -26,6 +26,8 @@ inline float wave(float p, float dt, float shape) {
     const float square = ((p < 0.5f ? -1.0f : 1.0f) - blep(p, dt) + blep(h, dt)) * 0.62f;
     return saw() * (3 - s) + square * (s - 2);
 }
+// Smooth clipping, cheap enough to use in every filter stage
+inline float soft(float x) { x = std::clamp(x, -3.0f, 3.0f); return x * (27 + x * x) / (27 + 9 * x * x); }
 // Four-stage ladder low-pass with the soft clipping that makes analog filters sound warm
 struct Ladder {
     float z[4] {};
@@ -35,14 +37,14 @@ struct Ladder {
         const float in = x * push * (1 + 0.45f * k), G4 = G * G * G * G;
         const float y4 = (G4 * in + S) / (1 + k * G4);
         float u = std::tanh(in - k * y4);
-        for (float& s : z) { const float v = (u - s) * G; u = v + s; s = u + v; }
+        for (float& s : z) { const float v = (soft(u * 1.15f) * .87f - s) * G; u = v + s; s = u + v; }   // each stage gives a little, like transistors do
         return u;
     }
 };
 struct Voice {
     int note = -1; bool held = false, pedal = false, on = false; int stage = 0; uint64_t age = 0;
-    float env = 0, fenv = 0, vel = 0, random = 0, pitch = 60, pa = 0, pb = 0, ps = 0, lfo = 0, pink = 0; bool frise = false;
-    float wander[3] {}, aim[3] {}, tolerance = 0; int wanderCount = 0;
+    float body = 0, env = 0, fenv = 0, vel = 0, random = 0, pitch = 60, pa = 0, pb = 0, ps = 0, lfo = 0, pink = 0; bool frise = false;
+    float wander[3] {}, aim[3] {}, tolerance = 0, slack = 0; int wanderCount = 0;
     float dtA = 0, dtB = 0, g = 0, fm = 0, sA = 0, sB = 0, gl = 0, gr = 0; bool fresh = true; Ladder filter;
 };
 class Engine {
@@ -73,10 +75,10 @@ public:
         if (!v) for (auto& x : voices) if (!x.on && (!v || x.age < v->age)) v = &x;
         if (!v) for (auto& x : voices) if (x.stage == 3 && (!v || x.env < v->env)) v = &x;
         if (!v) for (auto& x : voices) if (!v || x.age < v->age) v = &x;
-        if (!v->on) { v->env = 0; v->fenv = 0; v->filter = Ladder {}; v->pa = .25f; v->pb = std::abs(rng.next()); v->ps = .25f; v->fresh = true; for (float& w : v->wander) w = rng.next(); }
+        if (!v->on) { v->env = 0; v->fenv = 0; v->body = 0; v->filter = Ladder {}; v->pa = .25f; v->pb = std::abs(rng.next()); v->ps = .25f; v->fresh = true; for (float& w : v->wander) w = rng.next(); }
         v->pitch = target[glide] > .002f && lastPitch >= 0 ? lastPitch : float(note); lastPitch = float(note);
         v->note = note; v->vel = velocity; v->held = true; v->pedal = false; v->on = true; v->stage = 1; v->frise = true; v->age = ++clock;
-        v->random = rng.next(); v->tolerance = rng.next(); v->lfo = std::abs(rng.next()); v->wanderCount = 0;
+        v->random = rng.next(); v->tolerance = rng.next(); v->slack = rng.next(); v->lfo = std::abs(rng.next()); v->wanderCount = 0;
     }
     void noteOff(int note) { for (auto& v : voices) if (v.held && v.note == note) { v.held = false; if (sustainPedal) v.pedal = true; else v.stage = 3; } }
 
@@ -89,6 +91,9 @@ public:
         }
     }
 private:
+    // Output stage: leans to one side like a transformer, which adds the sweet even harmonics
+    inline static const float rest = std::tanh(.16f);
+    static float warm(float x) { return (std::tanh(x * .36f + .16f) - rest) * 1.03f; }
     static float coef(float seconds, float rate) { return 1 - std::exp(-1 / (std::max(.0005f, seconds) * rate)); }
     void block() {
         const float ease = 1 - std::exp(-float(chunk) / (.012f * sr));
@@ -96,7 +101,7 @@ private:
         for (int i = 0; i < chunk * 2; ++i) busL[i] = busR[i] = 0;
         for (auto& v : voices) if (v.on) voice(v);
         for (int i = 0; i < chunk; ++i) {   // back down to normal rate through a steep filter
-            for (int k = 0; k < 2; ++k) { hL[hPos] = hL[hPos + taps] = std::tanh(busL[i * 2 + k] * .34f); hR[hPos] = hR[hPos + taps] = std::tanh(busR[i * 2 + k] * .34f); hPos = (hPos + 1) % taps; }
+            for (int k = 0; k < 2; ++k) { hL[hPos] = hL[hPos + taps] = warm(busL[i * 2 + k]); hR[hPos] = hR[hPos + taps] = warm(busR[i * 2 + k]); hPos = (hPos + 1) % taps; }
             float l = 0, r = 0; for (int t = 0; t < taps; ++t) { l += hL[hPos + t] * fir()[t]; r += hR[hPos + t] * fir()[t]; }
             outL[i] = l; outR[i] = r;
         }
@@ -124,9 +129,11 @@ private:
         if (v.fresh) { v.dtA = dA; v.dtB = dB; v.g = g1; v.fm = f1; v.sA = s1; v.sB = s2; v.gl = gl1; v.gr = gr1; v.fresh = false; }
         constexpr float w = 1.0f / (chunk * 2);
         const float iA = (dA - v.dtA) * w, iB = (dB - v.dtB) * w, ig = (g1 - v.g) * w, ifm = (f1 - v.fm) * w, i1 = (s1 - v.sA) * w, i2 = (s2 - v.sB) * w, il = (gl1 - v.gl) * w, ir = (gr1 - v.gr) * w;
-        const float ca = coef(cur[attack] * .62f, osr), cd = coef(cur[decay] * .33f, osr), cr = coef(cur[release] * .22f, osr);
-        const float k = cur[reso] * 4.05f, push = .55f + cur[drive] * cur[drive] * 5, makeup = 1.35f / (.62f + push * .55f);
+        const float part = 1 + .18f * d * v.slack;   // no two voices have quite the same parts
+        const float ca = coef(cur[attack] * .62f * part, osr), cd = coef(cur[decay] * .33f * part, osr), cr = coef(cur[release] * .22f * part, osr);
+        const float k = cur[reso] * 4.05f, dr = cur[drive], push = .6f + dr * 1.2f + dr * dr * 9, makeup = 1.35f / (.62f + push * .42f), thick = dr * .9f;
         const float lvA = std::cos(cur[blend] * 1.5708f), lvB = std::sin(cur[blend] * 1.5708f), nz = cur[noise] * cur[noise] * .9f;
+        const float bodyCoef = 1 - std::exp(-twoPi * 180 / osr);
         for (int i = 0; i < chunk * 2; ++i) {
             v.dtA += iA; v.dtB += iB; v.g += ig; v.fm += ifm; v.sA += i1; v.sB += i2; v.gl += il; v.gr += ir;
             if (v.stage == 1) { v.env += (1.25f - v.env) * ca; if (v.env >= 1) { v.env = 1; v.stage = 2; } }
@@ -136,7 +143,9 @@ private:
             float p = v.pa; if (v.fm > .0005f) { p += v.fm * std::sin(twoPi * v.pb); p -= std::floor(p); }
             const float white = rng.next(); v.pink += (white - v.pink) * .12f;
             const float x = wave(p, v.dtA, v.sA) * lvA + wave(v.pb, v.dtB, v.sB) * lvB + wave(v.ps, v.dtA * .5f, .8f) * cur[sub] * .9f + (v.pink * 1.6f + white * .25f) * nz;
-            const float y = v.filter.run(x, v.g, k, push) * makeup * v.env;
+            float y = v.filter.run(x, v.g, k, push) * makeup;
+            v.body += (y - v.body) * bodyCoef;                       // Drive also swells the low end, then squeezes it
+            y = soft((y + v.body * thick) * (1 + thick)) / (1 + thick * .55f) * v.env;
             busL[i] += y * v.gl; busR[i] += y * v.gr;
         }
         if (v.stage == 3 && v.env < .0001f) { v.on = false; v.env = 0; }
