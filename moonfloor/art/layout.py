@@ -11,19 +11,34 @@ def neck(t,v=0):
     return a['x0']+ux*L*t-uy*v,a['y0']+uy*L*t+ux*v
 R1,R2=(162,314),(326,476)
 RED,ORG,YEL,GRN,BLU,WHT,PNK='#e8402c','#ff8a1f','#ffd23a','#3fd07a','#38a8ff','#f1ecdf','#ff5fa8'
+# How the panel is painted. bar: section strips, cap: fader caps, btn: buttons, ink: lettering on the strips
+import os
+LIL='#b9a6ff'
+THEMES={
+ 'candy':dict(deck='#54248c',bar={},cap={},btn={},ink='#120a22'),
+ # purple everywhere, black section strips with white lettering, bone and black hardware, one amber accent
+ 'blackstrip':dict(deck='#54248c',bar={k:'#0e0c13' for k in(RED,ORG,YEL,GRN,BLU,WHT,PNK)},cap={k:'#17151c' for k in(ORG,YEL,GRN,BLU)}|{RED:'#c9832e'},btn={RED:'#8e8a90',ORG:'#8e8a90',YEL:'#8e8a90',GRN:'#8e8a90',BLU:'#8e8a90',WHT:'#8e8a90',LIL:'#c9b58f'},ink='#efe9dc'),
+ # Jupiter style: a black control panel set into the purple body, with a thin burnt-orange line of strips and aged coloured buttons
+ 'jupiter':dict(deck='#15131a',bar={k:'#b5562a' for k in(RED,ORG,YEL,GRN,BLU,WHT,PNK)},cap={k:'#cfc8b8' for k in(RED,ORG,YEL,GRN,BLU)},btn={RED:'#8f3527',ORG:'#a9592b',YEL:'#b38c3c',GRN:'#5d7a58',BLU:'#4c6b8a',WHT:'#b9b3a6',LIL:'#7d68b8'},ink='#160d0a'),
+ # purple panel, black strips under aged colours: brick, ochre, sage, slate, bone
+ 'aged':dict(deck='#4c2083',bar={RED:'#7d2f26',ORG:'#94522a',YEL:'#94752f',GRN:'#4e6549',BLU:'#3f586f',PNK:'#6a3b55',WHT:'#17151c'},cap={RED:'#8f3a2e',ORG:'#a8622f',YEL:'#ad8a3c',GRN:'#5f7a58',BLU:'#4d6a86'},btn={RED:'#8f3a2e',ORG:'#a8622f',YEL:'#ad8a3c',GRN:'#5f7a58',BLU:'#4d6a86',WHT:'#b5afa2',LIL:'#1b1822'},ink='#f0e9dc')}
+TH=THEMES[os.environ.get('THEME','candy')]
+paintbar=lambda c:TH['bar'].get(c,c)
+paintcap=lambda c:TH['cap'].get(c,c)
+paintbtn=lambda c:TH['btn'].get(c,c)
 # name, row, x0, x1, colour, controls: (kind, id, label)
 S='slider';K='knob';B='big';C='choice';T='toggle'
 SYN=[
-("LFO",1,62,184,GRN,[(S,'lfoRate','RATE'),(S,'lfoDepth','VIB'),(S,'lfoDelay','DELAY'),(S,'lfoCut','FILTER')]),
-("VCO-1",1,190,336,ORG,[(C,'wave1','WAVE',('SAW','PULSE','TRI','SINE')),(S,'pw','WIDTH'),(S,'pwm','PWM')]),
-("VCO-2",1,342,560,ORG,[(C,'wave2','WAVE',('SAW','PULSE','TRI','SINE')),(S,'range2','RANGE'),(S,'fine2','FINE'),(S,'mix2','MIX'),(S,'xmod','X-MOD'),(T,'sync','SYNC')]),
-("MIXER",1,566,656,YEL,[(S,'sub','SUB'),(S,'noise','NOISE'),(S,'air','AIR')]),
-("VCF",1,662,1004,RED,[(S,'hpf','LOW CUT'),(C,'ftype','TYPE',('24dB','12dB','BAND','HIGH')),(B,'cutoff','CUTOFF'),(S,'res','RES'),(S,'fenv','ENV'),(S,'fkey','KEY')]),
-("UNISON",1,1010,1218,BLU,[(S,'players','PLAYERS'),(S,'detune','DETUNE'),(S,'width','SPREAD'),(S,'glide','GLIDE'),(T,'mono','MONO')]),
-("ENV-1  FILTER",2,62,226,RED,[(S,'fa','A'),(S,'fd','D'),(S,'fs','S'),(S,'fr','R')]),
-("ENV-2  LOUDNESS",2,232,396,GRN,[(S,'aa','A'),(S,'ad','D'),(S,'as','S'),(S,'ar','R')]),
-("HEAT",2,402,596,ORG,[(K,'drive','DRIVE'),(K,'wah','WAH'),(K,'cab','AMP')]),
-("STUDIO",2,602,1004,PNK,[(K,'chorus','CHORUS'),(K,'trem','TREMOLO'),(K,'echo','ECHO'),(K,'time','TIME'),(K,'plate','PLATE'),(K,'size','SIZE')]),
+("LFO",1,62,220,GRN,[(S,'lfoRate','RATE'),(S,'lfoDepth','VIBR'),(S,'lfoDelay','DELAY'),(S,'lfoCut','FILTER')]),
+("VCO-1",1,226,352,ORG,[(C,'wave1','WAVE',('SAW','PULSE','TRI','SINE')),(S,'pw','WIDTH'),(S,'pwm','PWM')]),
+("VCO-2",1,358,598,ORG,[(C,'wave2','WAVE',('SAW','PULSE','TRI','SINE')),(S,'range2','RANGE'),(S,'fine2','FINE'),(S,'mix2','MIX'),(S,'xmod','X-MOD'),(T,'sync','SYNC')]),
+("MIXER",1,604,724,YEL,[(S,'sub','SUB'),(S,'noise','NOISE'),(S,'air','AIR')]),
+("VCF",1,730,1015,RED,[(S,'hpf','LOW CUT'),(C,'ftype','TYPE',('24dB','12dB','BAND','HIGH')),(B,'cutoff','CUTOFF'),(S,'res','RES'),(S,'fenv','ENV'),(S,'fkey','KEY')]),
+("UNISON",1,1021,1218,BLU,[(S,'players','PLAYERS'),(S,'detune','DETUNE'),(S,'width','SPREAD'),(S,'glide','GLIDE'),(T,'mono','MONO')]),
+("ENV-1  FILTER",2,62,220,RED,[(S,'fa','A'),(S,'fd','D'),(S,'fs','S'),(S,'fr','R')]),
+("ENV-2  LOUDNESS",2,226,384,GRN,[(S,'aa','A'),(S,'ad','D'),(S,'as','S'),(S,'ar','R')]),
+("HEAT",2,390,590,ORG,[(K,'drive','DRIVE'),(K,'wah','WAH'),(K,'cab','AMP')]),
+("STUDIO",2,596,1004,PNK,[(K,'chorus','CHORUS'),(K,'trem','TREMOLO'),(K,'echo','ECHO'),(K,'time','TIME'),(K,'plate','PLATE'),(K,'size','SIZE')]),
 ("OUTPUT",2,1010,1218,WHT,[(K,'touch','TOUCH'),(K,'wet','DRY / WET'),(K,'volume','VOLUME')])]
 DRM=[
 ("PADS",0,62,806,PNK,[]),
@@ -34,7 +49,7 @@ def place(face):
     for n,row,x0,x1,c,l in face:
         if not l: continue
         y0,y1=(R1,R2)[row-1];wt=[{'slider':1,'choice':1.15,'toggle':1.05,'knob':1.6,'big':2.5}[q[0]] for q in l];tot=sum(wt);x=x0+4;u=(x1-x0-8)/tot
-        for q,w in zip(l,wt): o.append(dict(kind=q[0],id=q[1],label=q[2],opts=q[3] if len(q)>3 else (),x=x+u*w/2,y0=y0+34,y1=y1-22,color=c,row=row));x+=u*w
+        for q,w in zip(l,wt): o.append(dict(kind=q[0],id=q[1],label=q[2],opts=q[3] if len(q)>3 else (),x=x+u*w/2,y0=y0+34,y1=y1-22,color=c,row=row,w=u*w));x+=u*w
     return o
 def pads():
     o=[]

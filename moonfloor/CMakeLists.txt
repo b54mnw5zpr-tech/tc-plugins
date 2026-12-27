@@ -15,7 +15,7 @@ juce_add_plugin(Moonfloor COMPANY_NAME "TC" BUNDLE_ID com.tcplugins.moonfloor
   PLUGIN_MANUFACTURER_CODE Tcpl PLUGIN_CODE Moo1 FORMATS ${FORMATS} PRODUCT_NAME "Moonfloor"
   IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE VST3_CATEGORIES Instrument Synth Drum AU_MAIN_TYPE kAudioUnitType_MusicDevice)
 file(GLOB CAPS art/cap*.png)
-juce_add_binary_data(MoonArt SOURCES art/synth.jpg art/synth-lit.jpg art/drums.jpg art/drums-lit.jpg ${CAPS} art/fonts/BarlowSemi.ttf)
+juce_add_binary_data(MoonArt SOURCES art/synth.jpg art/synth-lit.jpg art/drums.jpg art/drums-lit.jpg ${CAPS})
 target_sources(Moonfloor PRIVATE src/Plugin.cpp)
 target_compile_definitions(Moonfloor PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(Moonfloor PRIVATE MoonArt juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)

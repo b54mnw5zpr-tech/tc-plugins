@@ -25,7 +25,7 @@ jobs:
         run: |
           set -e
           for t in synth drum panel; do clang++ -O2 -std=c++17 moonfloor/test/${t}_test.cpp -o /tmp/$t & done; wait
-          /tmp/synth; /tmp/drum; /tmp/panel 0 12 & a=$!; /tmp/panel 4 12 & b=$!; /tmp/panel 8 12; wait $a; wait $b
+          /tmp/synth; /tmp/drum; /tmp/panel 0 24 & a=$!; /tmp/panel 8 24 & b=$!; /tmp/panel 16 24; wait $a; wait $b
       - name: Build
         run: |
           cmake -S moonfloor -B build -G Xcode -DJUCE_DIR="$RUNNER_TEMP/JUCE"

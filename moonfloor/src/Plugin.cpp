@@ -163,7 +163,14 @@ private:
     juce::CriticalSection nameLock; String mineName; std::array<std::atomic<float>*, size_t(count)> raw {}; std::atomic<bool> busy { false }; Synth synth; Drums drums; Instrument live; Panel base {}, shown {}; int chosen = -1; bool wasDrums = false, wasHeld = false, foot = false; double sr = 48000, quietSynth = 1e9, quietDrums = 1e9; float gain = 1; unsigned tick = 0;
 };
 
-static juce::Font type(float px) { static const auto face = juce::Typeface::createSystemTypefaceFor(BinaryData::BarlowSemi_ttf, BinaryData::BarlowSemi_ttfSize); return juce::Font(juce::FontOptions(face)).withPointHeight(px); }
+static juce::Font type(float px, bool bold = true) {   // Helvetica comes with every Mac, so it is used from there and never packed into the plugin
+   #if JUCE_MAC
+    const char* const face = "Helvetica";
+   #else
+    const char* const face = "Nimbus Sans";
+   #endif
+    return juce::Font(juce::FontOptions(face, bold ? "Bold" : "Regular", px)).withPointHeight(px * .92f);
+}
 static juce::Rectangle<float> rect(const Box& b) { return { b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0 }; }
 static const juce::Colour lilac { 0xffd9ccff }, dusk { 0xff9a8ad6 }, amber { 0xffff8a1f }, rose { 0xffff5fa8 };
 
@@ -201,13 +208,18 @@ private:
 class Face final : public juce::Component, private juce::Timer {
 public:
     explicit Face(MoonProcessor& pr) : p(pr) {
-        for (int i = 0; i < 4; ++i) { static const char* const files[] { "synth_jpg", "synthlit_jpg", "drums_jpg", "drumslit_jpg" }; int n = 0; if (const auto* d = BinaryData::getNamedResource(files[i], n)) skin[i] = juce::ImageCache::getFromMemory(d, n); }
+        for (int i = 0; i < 4; ++i) { static const char* const files[] { "synth_jpg", "synthlit_jpg", "drums_jpg", "drumslit_jpg" }; int n = 0; const auto key = juce::int64(0x6d6f6f6e00) + i; skin[i] = juce::ImageCache::getFromHashCode(key); if (skin[i].isValid()) continue;
+            if (const auto* d = BinaryData::getNamedResource(files[i], n)) { skin[i] = juce::SoftwareImageType().convert(juce::ImageFileFormat::loadFrom(d, size_t(n))); juce::Graphics g(skin[i]); g.addTransform(juce::AffineTransform::scale(2)); if (i > 1) print(g, drumWords); else print(g, synthWords); juce::ImageCache::addImageToCache(skin[i], key); } }
         setSize(1280, 816); setWantsKeyboardFocus(true); setOpaque(true);
         naming.setFont(type(20)); naming.setInputRestrictions(28); naming.setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xff1c1230)); naming.setColour(juce::TextEditor::textColourId, lilac); naming.setColour(juce::TextEditor::outlineColourId, amber); naming.setColour(juce::TextEditor::focusedOutlineColourId, amber); naming.setSelectAllWhenFocused(true); naming.onReturnKey = [this] { finish(true); }; naming.onEscapeKey = [this] { finish(false); }; naming.onFocusLost = [this] { finish(false); }; addChildComponent(naming); naming.setBounds(screen().toNearestInt().reduced(12, 0).withTrimmedTop(30).withHeight(30));
         menus.setColour(juce::PopupMenu::backgroundColourId, juce::Colour(0xff1d1233)); menus.setColour(juce::PopupMenu::textColourId, lilac); menus.setColour(juce::PopupMenu::highlightedBackgroundColourId, juce::Colour(0xff5a2fa8)); menus.setColour(juce::PopupMenu::highlightedTextColourId, juce::Colours::white); menus.setColour(juce::PopupMenu::headerTextColourId, amber);
         rebuild(); startTimerHz(30);
     }
     ~Face() override { for (int n : { mouseNote, strumNote }) if (n >= 0) p.keys.noteOff(1, n, 0); }
+    template <typename T> static void print(juce::Graphics& g, const T& words) {
+        for (auto& w : words) { g.setFont(type(w.size)); g.setColour(juce::Colour(w.colour)); g.drawFittedText(w.text, juce::Rectangle<float>(w.w, w.size * 1.6f).withCentre({ w.x, w.y }).toNearestInt(), juce::Justification::centred, 1, .7f); }
+        g.setFont(type(12).withExtraKerningFactor(.35f)); g.setColour(juce::Colour(0xffefe9ff)); g.drawText(String(JucePlugin_Name).toUpperCase(), juce::Rectangle<float>(500, 20).withCentre({ 640, 778 }), juce::Justification::centred);
+    }
     // ---- what is on the panel right now
     void rebuild() {
         links.clear(); dials.clear(); drumsShown = p.drumSide; seen = p.version;
@@ -255,8 +267,8 @@ public:
     void paintPads(juce::Graphics& g) {
         for (int i = 0; i < 16; ++i) { const auto r = rect(padBoxes[i]); const float a = juce::jlimit(0.0f, 1.0f, p.glow[size_t(i)].load()); if (a > .02f) lit(g, r.expanded(1), 10, a);
             if (i == selected) { g.setColour(amber); g.drawRoundedRectangle(r.reduced(1.5f), 9, 2); } else if (i == overPad) { g.setColour(juce::Colours::white.withAlpha(.25f)); g.drawRoundedRectangle(r.reduced(1.5f), 9, 1.2f); }
-            g.setColour(a > .4f ? juce::Colour(0xff1c0f3a) : lilac); g.setFont(type(13)); g.drawFittedText(show(padParam(i, pSound), p.value(padParam(i, pSound))), r.reduced(8, 20).toNearestInt(), juce::Justification::centred, 3, .85f);
-            g.setColour(dusk); g.setFont(type(10)); g.drawText(juce::MidiMessage::getMidiNoteName(36 + i, true, true, 3), r.reduced(9, 6), juce::Justification::topLeft); if (i == selected || i == overPad) { juce::Path t; const auto c = arrow(i).getCentre(); t.addTriangle(c.x - 5, c.y - 3, c.x + 5, c.y - 3, c.x, c.y + 4); g.setColour(amber); g.fillPath(t); } }
+            g.setColour(a > .4f ? juce::Colour(0xff1c0f3a) : lilac); g.setFont(type(12)); g.drawFittedText(show(padParam(i, pSound), p.value(padParam(i, pSound))), r.reduced(8, 20).toNearestInt(), juce::Justification::centred, 3, .85f);
+            g.setColour(dusk); g.setFont(type(9.5f, false)); g.drawText(juce::MidiMessage::getMidiNoteName(36 + i, true, true, 3), r.reduced(9, 6), juce::Justification::topLeft); if (i == selected || i == overPad) { juce::Path t; const auto c = arrow(i).getCentre(); t.addTriangle(c.x - 5, c.y - 3, c.x + 5, c.y - 3, c.x, c.y + 4); g.setColour(amber); g.fillPath(t); } }
     }
     static juce::Rectangle<float> arrow(int pad) { const auto r = rect(padBoxes[pad]); return { r.getRight() - 28, r.getY(), 28, 26 }; }
     void paintNeck(juce::Graphics& g) {
@@ -267,7 +279,7 @@ public:
         const auto s = screen(); juce::Graphics::ScopedSaveState keep(g); g.reduceClipRegion(s.toNearestInt()); auto text = s.reduced(14, 8).withWidth(236);
         const auto& n = sounds()[size_t(p.sound.load())]; const auto& k = kits()[size_t(p.kit.load())]; const auto m = p.mine();
         g.setFont(type(11)); g.setColour(amber); g.drawText(m.isNotEmpty() ? (m == p.unnamed ? "RANDOM, FROM " + String(drumsShown ? k.name : n.name) : String("MY SOUNDS")).toUpperCase() : drumsShown ? String("PERCUSSION KIT") : String(n.group).toUpperCase(), text.withHeight(13), juce::Justification::centredLeft);
-        if (!naming.isVisible()) { g.setFont(type(23)); g.setColour(lilac); g.drawFittedText(title(), text.withTrimmedTop(13).withHeight(25).toNearestInt(), juce::Justification::centredLeft, 1, .7f); g.setFont(type(11.5f)); g.setColour(note.isNotEmpty() ? juce::Colours::white : dusk); g.drawFittedText(note.isNotEmpty() ? note : m.isNotEmpty() ? (m == p.unnamed ? String("Press SAVE to keep it") : "Based on " + String(drumsShown ? k.name : n.name)) : String(drumsShown ? k.heard : n.heard), text.withTrimmedTop(39).withHeight(18).toNearestInt(), juce::Justification::centredLeft, 1, .62f);
+        if (!naming.isVisible()) { g.setFont(type(22)); g.setColour(lilac); g.drawFittedText(title(), text.withTrimmedTop(13).withHeight(25).toNearestInt(), juce::Justification::centredLeft, 1, .7f); g.setFont(type(11, false)); g.setColour(note.isNotEmpty() ? juce::Colours::white : dusk); g.drawFittedText(note.isNotEmpty() ? note : m.isNotEmpty() ? (m == p.unnamed ? String("Press SAVE to keep it") : "Based on " + String(drumsShown ? k.name : n.name)) : String(drumsShown ? k.heard : n.heard), text.withTrimmedTop(39).withHeight(18).toNearestInt(), juce::Justification::centredLeft, 1, .62f);
             const auto w = s.reduced(12, 10).withTrimmedLeft(246); juce::Path q; const int size = int(p.scope.size()), from = p.scopeAt; int z = 0; for (int i = 1; i < size / 2; ++i) if (p.scope[size_t((from + i - 1) % size)] < 0 && p.scope[size_t((from + i) % size)] >= 0) { z = i; break; }
             for (int i = 0; i < size / 2; ++i) { const float y = w.getCentreY() - juce::jlimit(-1.0f, 1.0f, p.scope[size_t((from + z + i) % size)].load() * 1.5f) * w.getHeight() / 2, x = w.getX() + w.getWidth() * float(i) / float(size / 2 - 1); if (i) q.lineTo(x, y); else q.startNewSubPath(x, y); } g.setColour(rose.withAlpha(.25f)); g.strokePath(q, juce::PathStrokeType(4)); g.setColour(rose); g.strokePath(q, juce::PathStrokeType(1.5f)); }
     }

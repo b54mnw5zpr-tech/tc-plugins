@@ -15,7 +15,7 @@ def mat(n,c,rough=.4,metal=0,coat=0,emit=0,flake=0,bump=0,trans=0,ior=1.5):
     if bump:
         n2=t.nodes.new('ShaderNodeTexNoise');n2.inputs['Scale'].default_value=bump;n2.inputs['Detail'].default_value=4;bp=t.nodes.new('ShaderNodeBump');bp.inputs['Strength'].default_value=.12;bp.inputs['Distance'].default_value=.02;t.links.new(n2.outputs[0],bp.inputs['Height']);t.links.new(bp.outputs[0],b.inputs['Normal'])
     return m
-PURPLE=mat('shell','#7a35b8',.22,.35,1,flake=.3);DECKM=mat('deck','#54248c',.34,.3,.8,flake=.2);DARK=mat('dark','#0d0b14',.35,0,.3);RUB=mat('rubber','#17141f',.62,0,0,bump=60);SILV=mat('silver','#c9c8d2',.22,1);IVORY=mat('ivory','#f0eadb',.22,0,.7);EBONY=mat('ebony','#0c0a0d',.24,0,.7);WOODBLK=mat('fb','#1c1216',.38,0,.35,bump=14);WHITEP=mat('whitep','#f4f1ea',.3,0,.4);GLASS=mat('screen','#08060d',.06,0,1)
+PURPLE=mat('shell','#7a35b8',.22,.35,1,flake=.3);DECKM=mat('deck',TH['deck'],.34,.3,.8,flake=.2);DARK=mat('dark','#0d0b14',.35,0,.3);RUB=mat('rubber','#17141f',.62,0,0,bump=60);SILV=mat('silver','#c9c8d2',.22,1);IVORY=mat('ivory','#f0eadb',.22,0,.7);EBONY=mat('ebony','#0c0a0d',.24,0,.7);WOODBLK=mat('fb','#1c1216',.38,0,.35,bump=14);WHITEP=mat('whitep','#f4f1ea',.3,0,.4);GLASS=mat('screen','#08060d',.06,0,1)
 def wood():
     m=mat('walnut','#5a3018',.3,0,.8);t=m.node_tree;b=t.nodes['Principled BSDF'];co=t.nodes.new('ShaderNodeTexCoord');mp=t.nodes.new('ShaderNodeMapping');mp.inputs['Scale'].default_value=(9,.7,2);n=t.nodes.new('ShaderNodeTexNoise');n.inputs['Scale'].default_value=2.2;n.inputs['Detail'].default_value=8;n.inputs['Distortion'].default_value=1.2;r=t.nodes.new('ShaderNodeValToRGB');r.color_ramp.elements[0].position=.3;r.color_ramp.elements[0].color=rgb('#2c140a');r.color_ramp.elements[1].position=.7;r.color_ramp.elements[1].color=rgb('#9a5a2c');t.links.new(co.outputs['Object'],mp.inputs[0]);t.links.new(mp.outputs[0],n.inputs['Vector']);t.links.new(n.outputs[0],r.inputs[0]);t.links.new(r.outputs[0],b.inputs['Base Color']);return m
 WOOD=wood()
@@ -46,9 +46,11 @@ def knob(x,y,r,z=Z):
     for i in range(144):t=2*math.pi*i/144;q=r*(1-.028*(1+math.cos(t*24)));pts.append((x+q*math.cos(t),y+q*math.sin(t)))
     shape(pts,z,z+.30,.035,RUB);cyl(x,y,r*.74,z+.28,z+.335,SILV,.018)
 def cap(x,y,color,z=Z):
-    box(x-11,y-7,x+11,y+7,z+.02,z+.24,2.5,.03,mat('cap'+color,color,.32,0,.5));box(x-9.5,y-1,x+9.5,y+1,z+.235,z+.25,.6,.004,WHITEP if color!=WHT else DARK)
+    color=paintcap(color);light=sum(rgb(color)[:3])>1.1
+    box(x-11,y-7,x+11,y+7,z+.02,z+.24,2.5,.03,mat('cap'+color,color,.32,0,.5));box(x-9.5,y-1,x+9.5,y+1,z+.235,z+.25,.6,.004,DARK if light else WHITEP)
 caps={}
-def glow(c,on):return mat('g'+c+str(on),c,.3,0,.6,emit=(2.6 if on else 0)) if on else mat('g'+c+'0',c,.3,0,.6)
+def glow(c,on):
+    c=paintbtn(c);return mat('g'+c+str(on),c,.3,0,.6,emit=(2.6 if on else 0)) if on else mat('g'+c+'0',c,.3,0,.6)
 if only:
     sc.render.film_transparent=True;k=only[0]
     if k.startswith('cap'):cap(W/2,H/2,k[3:])
@@ -70,7 +72,7 @@ else:
     x0,y0,x1,y1=SCREEN;box(x0-9,y0-9,x1+9,y1+9,.9,1.1,14,.04,DARK);box(x0,y0,x1,y1,1.0,1.115,7,.008,GLASS)
     # sections
     for name,row,sx0,sx1,c,l in (SYN if face=='synth' else DRM):
-        yy=R1 if row in(0,1) else R2;box(sx0,yy[0],sx1,yy[0]+15,Z-.02,Z+.012,3,.006,mat('bar'+c,c,.35,0,.5))
+        yy=R1 if row in(0,1) else R2;box(sx0,yy[0],sx1,yy[0]+15,Z-.02,Z+.012,3,.006,mat('bar'+c,paintbar(c),.4,0,.35))
     for p in place(SYN if face=='synth' else DRM):
         x,y0,y1=p['x'],p['y0'],p['y1']
         if p['kind']=='slider':
@@ -86,6 +88,9 @@ else:
             g=(y1-y0)/4
             for i in range(4):cyc=y0+g*(i+.5);box(x-15,cyc-8.5,x+15,cyc+8.5,Z,Z+.12,3,.03,glow(p['color'],lit))
         else:cy=(y0+y1)/2;box(x-15,cy-14,x+15,cy+14,Z,Z+.13,4,.035,glow(p['color'],lit))
+    if 'caps' in a:
+        for p in place(SYN if face=='synth' else DRM):
+            if p['kind']=='slider':random.seed(p['id']);cap(p['x'],p['y0']+12+(p['y1']-p['y0']-24)*random.random(),p['color'])
     if face=='drums':
         x0,_,x1,_=DRM[0][2],0,DRM[0][3],0
         for q in pads():
