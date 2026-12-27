@@ -15,10 +15,19 @@ struct SaveTest {
         e.choose(3); CHECK(p.mine().isEmpty()); CHECK(!same(p)); e.choose(numPresets); CHECK(p.mine() == name); CHECK(same(p));   // away and back
         { UmbraProcessor q; UmbraEditor f(q); CHECK(f.library.size() == 1); f.choose(numPresets); CHECK(same(q)); }                    // another copy of the plugin sees it
         { juce::MemoryBlock m; p.getStateInformation(m); UmbraProcessor q; q.setStateInformation(m.getData(), int(m.getSize())); CHECK(q.mine() == name); CHECK(same(q)); }   // song reload
-        set(cutoff, 900); CHECK(p.save(name) == name); CHECK(UmbraProcessor::saved().size() == 1); CHECK(std::abs(UmbraProcessor::saved()[0].values[cutoff] - 900) < 1);          // same name updates it
-        p.setCurrentProgram(5); CHECK(p.save(name) == name + " 2"); CHECK(UmbraProcessor::saved().size() == 2); CHECK(std::abs(UmbraProcessor::saved()[0].values[cutoff] - 900) < 1);  // never overwrites another
-        CHECK(p.save("   ").isEmpty()); CHECK(p.save("..").isNotEmpty()); e.ask(); e.naming.setText("nope"); e.finish(false); CHECK(UmbraProcessor::saved().size() == 3);
+        set(cutoff, 900); CHECK(p.save(name, true) == name); CHECK(UmbraProcessor::saved().size() == 1); CHECK(std::abs(UmbraProcessor::saved()[0].values[cutoff] - 900) < 1);          // replacing on purpose
+        p.setCurrentProgram(5); CHECK(p.save(name, false) == name + " 2"); CHECK(UmbraProcessor::saved().size() == 2); CHECK(std::abs(UmbraProcessor::saved()[0].values[cutoff] - 900) < 1);  // never overwrites another
+        CHECK(p.save("   ", false).isEmpty()); CHECK(p.save("..", false).isNotEmpty()); e.ask(); e.naming.setText("nope"); e.finish(false); CHECK(UmbraProcessor::saved().size() == 3);
         UmbraProcessor::folder().getChildFile("junk.umbra").replaceWithText("not a sound"); CHECK(UmbraProcessor::saved().size() == 3);
+        // through the panel: same name asks first, and each answer does what it says
+        auto cut = [](const juce::String& n) { for (auto& s : UmbraProcessor::saved()) if (s.name == n) return s.values[cutoff]; return -1.0f; };
+        p.setCurrentProgram(7); set(cutoff, 500); e.ask(); e.naming.setText("Keeper"); e.finish(true); CHECK(!e.question.isVisible()); CHECK(p.mine() == "Keeper"); CHECK(UmbraProcessor::saved().size() == 4);
+        set(cutoff, 600); e.ask(); CHECK(e.naming.getText() == "Keeper"); e.finish(true); CHECK(e.question.isVisible()); CHECK(std::abs(cut("Keeper") - 500) < 1); if (shots) picture(e, juce::String(shots) + "/ask.png"); e.question.cancel.onClick(); CHECK(!e.question.isVisible()); CHECK(std::abs(cut("Keeper") - 500) < 1);
+        e.ask(); e.naming.setText("keeper"); e.finish(true); CHECK(e.question.isVisible()); e.question.second.onClick(); CHECK(p.mine() == "keeper 2"); CHECK(std::abs(cut("Keeper") - 500) < 1); CHECK(std::abs(cut("keeper 2") - 600) < 1);
+        set(cutoff, 700); e.ask(); e.finish(true); e.question.replace.onClick(); CHECK(std::abs(cut("keeper 2") - 700) < 1); CHECK(UmbraProcessor::saved().size() == 5);
+        set(cutoff, 800); e.askRename(); CHECK(e.naming.getText() == "keeper 2"); e.naming.setText("Keeper"); e.finish(true); CHECK(e.naming.isVisible()); CHECK(cut("keeper 2") > 0);                      // name in use: nothing happens yet
+        e.naming.setText("Moon Dust"); e.finish(true); CHECK(!e.naming.isVisible()); CHECK(p.mine() == "Moon Dust"); CHECK(std::abs(cut("Moon Dust") - 700) < 1); CHECK(cut("keeper 2") < 0); CHECK(UmbraProcessor::saved().size() == 5);
+        e.askRename(); e.naming.setText("MOON DUST"); e.finish(true); CHECK(p.mine() == "MOON DUST"); e.askRename(); e.naming.setText("x"); e.finish(false); CHECK(p.mine() == "MOON DUST"); CHECK(e.current() >= numPresets);
     }
     static void drag(PatchBay& b, juce::Point<float> from, juce::Point<float> to) {
         auto ev = [&](juce::Point<float> q, bool moved) { return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), q, juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0, &b, &b, juce::Time::getCurrentTime(), from, juce::Time::getCurrentTime(), 1, moved); };
@@ -33,6 +42,10 @@ struct SaveTest {
         CHECK(p.undo()); CHECK(plugs() == 1); CHECK(std::abs(p.value(cable(0, 7)) - .6f) < 1e-3f);                                // undo puts it back
         const auto vine = PatchBay::hang(b.from(0), b.to(7)); const auto nearSource = vine.getPointAlongPath(vine.getLength() * .12f); drag(b, nearSource, b.from(5)); CHECK(plugs() == 1); CHECK(p.value(cable(5, 7)) > .5f);   // swap the source end
         drag(b, b.to(7), b.to(7) + juce::Point<float>(2, 1)); CHECK(plugs() == 1); drag(b, b.from(3), nowhere); CHECK(plugs() == 1);   // a click, or a cable dropped nowhere, changes nothing
+        auto twice = [&b](juce::Point<float> q) { const auto now = juce::Time::getCurrentTime(); const juce::MouseEvent ev(juce::Desktop::getInstance().getMainMouseSource(), q, juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0, &b, &b, now, q, now, 2, false); b.mouseDown(ev); b.mouseUp(ev); b.mouseDown(ev); b.mouseDoubleClick(ev); b.mouseUp(ev); };
+        for (int i = patch0; i < count; ++i) b.set(i, 0);
+        for (int where = 0; where < 4; ++where) { b.set(cable(0, 0), .5f); b.set(cable(3, 6), .5f); const auto v = PatchBay::hang(b.from(0), b.to(0)); twice(where == 0 ? b.to(0) : where == 1 ? b.from(0) : where == 2 ? PatchBay::spot(cable(0, 0)) : v.getPointAlongPath(v.getLength() * .8f)); CHECK(plugs() == 1); CHECK(p.value(cable(3, 6)) > .4f); CHECK(p.undo()); CHECK(plugs() == 2); }
+        b.set(cable(1, 0), .5f); twice(b.to(0)); CHECK(plugs() == 2); twice(b.to(0)); CHECK(plugs() == 1); twice(b.to(0)); CHECK(plugs() == 1); b.set(cable(3, 6), 0);   // shared jack: one at a time, and an empty one is safe
         for (int k = 0; k < 8; ++k) { b.set(cable(k, (k * 3) % 8), .5f); } if (shots) picture(e, juce::String(shots) + "/patched.png");
         for (int i = patch0; i < count; ++i) b.set(i, 0); for (int s = 0; s < 8; ++s) for (int d = 0; d < 8; ++d) { drag(b, b.from(s), b.to(d)); CHECK(plugs() == 1); drag(b, b.to(d), nowhere); CHECK(plugs() == 0); }
         e.choose(10); const float before = p.value(cutoff); p.remember(); auto* q = p.state.getParameter("cutoff"); q->setValueNotifyingHost(.99f); CHECK(p.undo()); CHECK(std::abs(p.value(cutoff) - before) < 1);
