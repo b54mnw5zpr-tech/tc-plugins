@@ -5,7 +5,7 @@
 namespace umbra {
 enum P { shapeA, shapeB, tuneB, detune, blend, sub, noise, fm, cutoff, reso, envAmt, drive, attack, decay, sustain, release, snap,
          lfoRate, drift, glide, chorus, echo, echoTime, reverb, volume,
-         porta, legato, bounce, bounceRate, bounceOct, chaos, fold, ring, crush, patch0, count = patch0 + 20 };
+         porta, legato, bounce, bounceRate, bounceOct, chaos, fold, ring, crush, patch0, count = patch0 + 64 };
 enum Unit { percent, semis, cents, hertz, seconds, bipolar, decibels, lfoHz, onoff, beats, octaves };
 struct Info { const char *id, *name; float lo, hi, start, mid; Unit unit; };
 constexpr Info info[patch0] = {
@@ -22,9 +22,12 @@ constexpr Info info[patch0] = {
     { "chaos", "Chaos", 0, 1, 0, .5f, percent }, { "fold", "Fold", 0, 1, 0, .5f, percent }, { "ring", "Ring", 0, 1, 0, .5f, percent }, { "crush", "Crush", 0, 1, 0, .5f, percent } };
 constexpr const char* beatNames[6] = { "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32" };
 constexpr float beatLengths[6] = { 1, .5f, 1 / 3.f, .25f, 1 / 6.f, .125f };
-constexpr const char* sources[4] = { "LFO", "ENV", "RANDOM", "TOUCH" };
-constexpr const char* dests[5] = { "PITCH", "SHAPE", "FILTER", "FM", "PAN" };
-constexpr int cable(int src, int dst) { return patch0 + src * 5 + dst; }
+// Patch cables: 8 sources into 8 places. The first version had 4 x 5, so those 20 keep their old spots and the other 44 follow.
+constexpr const char* sources[8] = { "LFO", "Env", "Random", "Touch", "Slow", "Steps", "Key", "Wheel" };
+constexpr const char* dests[8] = { "Pitch", "Shape", "Filter", "FM", "Pan", "Reso", "Fold", "Level" };
+constexpr int cable(int s, int d) { return patch0 + (s >= 4 ? 32 + (s - 4) * 8 + d : d >= 5 ? 20 + s * 3 + d - 5 : s * 5 + d); }
+constexpr int sourceOf(int i) { i -= patch0; return i >= 32 ? 4 + (i - 32) / 8 : i >= 20 ? (i - 20) / 3 : i / 5; }
+constexpr int destOf(int i) { i -= patch0; return i >= 32 ? (i - 32) % 8 : i >= 20 ? 5 + (i - 20) % 3 : i % 5; }
 using Values = std::array<float, count>;
 inline Values initial() { Values v {}; for (int i = 0; i < patch0; ++i) v[size_t(i)] = info[i].start; return v; }
 }

@@ -20,5 +20,29 @@ struct SaveTest {
         CHECK(p.save("   ").isEmpty()); CHECK(p.save("..").isNotEmpty()); e.ask(); e.naming.setText("nope"); e.finish(false); CHECK(UmbraProcessor::saved().size() == 3);
         UmbraProcessor::folder().getChildFile("junk.umbra").replaceWithText("not a sound"); CHECK(UmbraProcessor::saved().size() == 3);
     }
+    static void drag(PatchBay& b, juce::Point<float> from, juce::Point<float> to) {
+        auto ev = [&](juce::Point<float> q, bool moved) { return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), q, juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0, &b, &b, juce::Time::getCurrentTime(), from, juce::Time::getCurrentTime(), 1, moved); };
+        b.mouseDown(ev(from, false)); b.mouseDrag(ev(from + (to - from) * 0.5f, true)); b.mouseDrag(ev(to, true)); b.mouseUp(ev(to, true));
+    }
+    static void patching(const char* shots) {
+        UmbraProcessor p; p.setCurrentProgram(48); UmbraEditor e(p); auto& b = e.bay; for (int i = patch0; i < count; ++i) b.set(i, 0);
+        auto plugs = [&p] { int n = 0; for (int i = patch0; i < count; ++i) n += std::abs(p.value(i)) > .004f; return n; }; const juce::Point<float> nowhere { 460, 690 };
+        drag(b, b.from(0), b.to(0)); CHECK(plugs() == 1); CHECK(p.value(cable(0, 0)) > .3f); b.set(cable(0, 0), .6f);
+        drag(b, b.to(0), b.to(7)); CHECK(plugs() == 1); CHECK(std::abs(p.value(cable(0, 7)) - .6f) < 1e-3f);                      // move the plug: same amount, new place
+        drag(b, b.to(7), nowhere); CHECK(plugs() == 0);                                                                         // pull it off
+        CHECK(p.undo()); CHECK(plugs() == 1); CHECK(std::abs(p.value(cable(0, 7)) - .6f) < 1e-3f);                                // undo puts it back
+        const auto vine = PatchBay::hang(b.from(0), b.to(7)); const auto nearSource = vine.getPointAlongPath(vine.getLength() * .12f); drag(b, nearSource, b.from(5)); CHECK(plugs() == 1); CHECK(p.value(cable(5, 7)) > .5f);   // swap the source end
+        drag(b, b.to(7), b.to(7) + juce::Point<float>(2, 1)); CHECK(plugs() == 1); drag(b, b.from(3), nowhere); CHECK(plugs() == 1);   // a click, or a cable dropped nowhere, changes nothing
+        for (int k = 0; k < 8; ++k) { b.set(cable(k, (k * 3) % 8), .5f); } if (shots) picture(e, juce::String(shots) + "/patched.png");
+        for (int i = patch0; i < count; ++i) b.set(i, 0); for (int s = 0; s < 8; ++s) for (int d = 0; d < 8; ++d) { drag(b, b.from(s), b.to(d)); CHECK(plugs() == 1); drag(b, b.to(d), nowhere); CHECK(plugs() == 0); }
+        e.choose(10); const float before = p.value(cutoff); p.remember(); auto* q = p.state.getParameter("cutoff"); q->setValueNotifyingHost(.99f); CHECK(p.undo()); CHECK(std::abs(p.value(cutoff) - before) < 1);
+        CHECK(e.keyPressed(juce::KeyPress(juce::KeyPress::rightKey))); CHECK(p.getCurrentProgram() == 11); e.keyPressed(juce::KeyPress(juce::KeyPress::leftKey)); e.keyPressed(juce::KeyPress(juce::KeyPress::leftKey)); CHECK(p.getCurrentProgram() == 9);
+        CHECK(!e.keyPressed(juce::KeyPress('a'))); CHECK(!e.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))); CHECK(p.undo()); CHECK(p.getCurrentProgram() == 10);
+        e.choose(0); e.step(-1); CHECK(e.current() == numPresets + int(e.library.size()) - 1);
+        // a song saved by the first version, which had only 20 cables, opens the same
+        p.setCurrentProgram(48); juce::MemoryBlock m; p.getStateInformation(m); auto x = juce::AudioProcessor::getXmlFromBinary(m.getData(), int(m.getSize())); int cut = 0;
+        for (auto* c = x->getFirstChildElement(); c != nullptr;) { auto* n = c->getNextElement(); for (int i = patch0 + 20; i < count; ++i) if (c->getStringAttribute("id") == idOf(i)) { x->removeChildElement(c, true); ++cut; break; } c = n; }
+        CHECK(cut == 44); juce::AudioProcessor::copyXmlToBinary(*x, m); UmbraProcessor o; for (int i = patch0; i < count; ++i) o.state.getParameter(idOf(i))->setValueNotifyingHost(.9f); o.setStateInformation(m.getData(), int(m.getSize())); for (int i = 0; i < count; ++i) CHECK(std::abs(o.value(i) - p.value(i)) < 1e-2f * std::max(1.0f, std::abs(p.value(i))));
+    }
 };
-int main(int n, char** a) { juce::ScopedJuceInitialiser_GUI g; SaveTest::run(n > 1 ? a[1] : nullptr); std::puts(bad ? "SAVE TEST FAILED" : "SAVE TEST PASS"); return bad != 0; }
+int main(int n, char** a) { juce::ScopedJuceInitialiser_GUI g; SaveTest::run(n > 1 ? a[1] : nullptr); SaveTest::patching(n > 1 ? a[1] : nullptr); std::puts(bad ? "SAVE TEST FAILED" : "SAVE TEST PASS"); return bad != 0; }

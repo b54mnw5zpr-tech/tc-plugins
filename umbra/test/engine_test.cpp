@@ -30,6 +30,15 @@ int main(int argc, char** argv) {
     }
     { Random r; for (int t = 0; t < 250; ++t) { Engine e; Values v = initial(); for (size_t i = 0; i < count; ++i) { float a = i < patch0 ? info[i].lo : -1, z = i < patch0 ? info[i].hi : 1, u = r.next(); v[i] = t & 1 ? (u > 0 ? z : a) : a + (z - a) * (u * .5f + .5f); } v[volume] = 0; e.set(v); e.prepare(t % 3 ? 44100 : 96000); Buf b; for (int k = 0; k < 13; ++k) e.noteOn(20 + k * 8, 1); e.pitchBend(12); e.modWheel(1); e.aftertouch(1); run(e, b, .25, 44100); e.set(initial()); run(e, b, .1, 44100); CHECK(peak(b) < 8); } std::puts("250 random and extreme settings: no blow-ups"); }
     { Engine e; e.prepare(48000); Buf b; e.pedal(true); e.noteOn(60, 1); e.noteOff(60); run(e, b, 2, 48000); CHECK(e.active() == 1); e.pedal(false); run(e, b, 2, 48000); CHECK(e.active() == 0); }
+    {   // turning Sustain up while a faded note is still held brings it back
+        Values v = initial(); v[sustain] = 0; v[decay] = .2f; Engine e; e.set(v); e.prepare(48000); e.noteOn(57, .8f); Buf a, b, c, d; run(e, a, 3, 48000); run(e, b, 1, 48000); v[sustain] = 1; e.set(v); run(e, c, 1, 48000); run(e, d, 5, 48000);
+        std::printf("sustain: faded %.0f dB, turned up %.0f dB, 5 s later %.0f dB\n", loud(b, 48000), loud(c, 48000), loud(d, 48000)); CHECK(loud(b, 48000) < -60); CHECK(loud(c, 48000) > -30); CHECK(loud(d, 48000) > -30); e.noteOff(57); run(e, a, 4, 48000); CHECK(e.active() == 0);
+    }
+    {   // every one of the 64 patch cables does something, both ways up
+        Values base = initial(); base[sustain] = 1; base[fm] = base[fold] = .3f; base[blend] = .5f; int heard = 0; auto play = [](const Values& v) { Engine e; e.set(v); e.prepare(48000); e.modWheel(.8f); Buf b; e.noteOn(69, 1); run(e, b, .8, 48000); return b; }; base[cable(7, 1)] = .01f; const Buf dry = play(base);
+        bool seen[count] {}; for (int s = 0; s < 8; ++s) for (int d = 0; d < 8; ++d) { const int i = cable(s, d); CHECK(i >= patch0 && i < count && !seen[i]); seen[i] = true; CHECK(sourceOf(i) == s && destOf(i) == d); bool both = true; for (float amount : { .8f, -.8f }) { auto v = base; v[size_t(i)] = amount; const Buf b = play(v); double diff = 0, all = 0; for (size_t n = 0; n < b.l.size(); ++n) { CHECK(std::isfinite(b.l[n])); diff += std::abs(b.l[n] - dry.l[n]); all += std::abs(dry.l[n]); } both = both && diff > all * .02; } if (both) ++heard; else std::printf("  no effect: %s > %s\n", sources[s], dests[d]); }
+        std::printf("patch cables that change the sound: %d of 64\n", heard); CHECK(heard == 64);
+    }
     {   // legato: one note, slides between connected keys, falls back to the key still held
         Values v = initial(); v[sub] = v[drift] = v[detune] = v[chorus] = v[reverb] = v[envAmt] = v[shapeA] = v[shapeB] = 0; v[legato] = v[porta] = v[sustain] = 1; v[glide] = .3f;
         Engine e; e.set(v); e.prepare(48000); Buf a, b, c, d; e.noteOn(57, .8f); run(e, a, .5, 48000); e.noteOn(69, .8f); run(e, b, .06, 48000); CHECK(e.active() == 1); const double mid = pitch(b, 48000, 200, 460); run(e, b, 1, 48000); b.l.erase(b.l.begin(), b.l.begin() + 24000); b.r.erase(b.r.begin(), b.r.begin() + 24000);

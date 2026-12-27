@@ -6,7 +6,7 @@
 #include <utility>
 namespace umbra {
 struct Preset { const char *name, *group; std::initializer_list<std::pair<int, float>> set; };
-enum { lfo, env, rnd, touch }; enum { toPitch, toShape, toFilter, toFm, toPan };
+enum { lfo, env, rnd, touch, slow, steps, key, modwheel }; enum { toPitch, toShape, toFilter, toFm, toPan, toReso, toFold, toLevel };
 #define CABLE(s, d) cable(s, d)
 inline const Preset presets[] = {
  // short

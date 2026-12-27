@@ -12,5 +12,6 @@ constexpr Spot spots[patch0] = {
     { chorus, 634, 382, 54 }, { echo, 710, 382, 54 }, { echoTime, 786, 382, 54 }, { reverb, 862, 382, 54 },
     { volume, 866, 36, 42 },
     { porta, 225, 482, 0 }, { glide, 315, 482, 54 }, { legato, 405, 482, 0 }, { bounce, 515, 482, 0 }, { bounceRate, 605, 482, 54 }, { bounceOct, 695, 482, 54 } };   // size 0 is a switch
-constexpr int jackY = 600, sourceX = 80, sourceStep = 90, destX = 510, destStep = 85;
+constexpr int jackY = 600, sourceX = 42, sourceStep = 52, destX = 514, destStep = 52;
+constexpr int sourceSlot[8] = { 0, 3, 4, 5, 1, 2, 6, 7 }, destSlot[8] = { 0, 1, 2, 4, 7, 3, 5, 6 };   // left-to-right place of each jack
 }
