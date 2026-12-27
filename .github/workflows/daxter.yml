@@ -48,9 +48,14 @@ jobs:
         run: |
           set -e; T=$(find build -name dax_test -type f -perm +111 | head -1); mkdir -p "$RUNNER_TEMP/shots"
           for w in hands host life rates; do mkdir -p "$RUNNER_TEMP/h_$w"; HOME="$RUNNER_TEMP/h_$w" CFFIXED_USER_HOME="$RUNNER_TEMP/h_$w" "$T" $w "$RUNNER_TEMP/shots"; done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: 'pictures-${{ matrix.os }}', path: '${{ runner.temp }}/shots', retention-days: 5 }
+      - name: Keep a picture of how it looks on a real Mac
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: |
+          set -e; D="$RUNNER_TEMP/pics"; mkdir -p "$D"; for f in "$RUNNER_TEMP"/shots/*.png; do sips -s format jpeg -s formatOptions 85 "$f" --out "$D/$(basename "$f" .png).jpg" > /dev/null; done
+          cd "$D"; git init -q -b pictures; git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "Daxter on ${{ matrix.os }}"; git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64)" push -q -f "https://github.com/$GITHUB_REPOSITORY" pictures
+        env: { GH_TOKEN: '${{ github.token }}' }
       - name: Publish to dist
         if: github.ref == 'refs/heads/main' && hashFiles('daxter/release') != ''
         run: |
