@@ -204,20 +204,24 @@ struct Switch final : juce::ToggleButton {
     }
 };
 
-class PatchBay final : public juce::Component {
+class PatchBay final : public juce::Component, private juce::Timer {
 public:
     enum { hintSource = -1, hintPlugged = -2, hintGone = -3 };
     PatchBay(UmbraProcessor& pr, std::function<void(int)> t, std::function<void()> r) : p(pr), touched(std::move(t)), remember(std::move(r)) {}
     bool hitTest(int x, int y) override { const juce::Point<float> q { float(x), float(y) }; return q.y > jackY - 24 && (sourceAt(q) >= 0 || ballAt(q) >= 0 || endAt(q) >= 0 || vineAt(q) >= 0); }
     void paint(juce::Graphics& g) override {
         const bool lifted = loose >= 0 && moved;
-        for (int i = patch0; i < count; ++i) if (plugged(i) && !(lifted && i == loose)) draw(g, from(sourceOf(i)), to(destOf(i)), sourceOf(i));
-        if (pulling >= 0) draw(g, from(pulling), mouse, pulling);
-        if (lifted) draw(g, looseDest ? from(sourceOf(loose)) : mouse, looseDest ? mouse : to(destOf(loose)), sourceOf(loose));
+        for (int i = patch0; i < count; ++i) if (plugged(i) && !(lifted && i == loose)) draw(g, vine(i), sourceOf(i));
+        if (pulling >= 0) draw(g, vine(count), pulling);
+        if (lifted) draw(g, vine(loose), sourceOf(loose));
         for (int i = patch0; i < count; ++i) if (plugged(i) && !(lifted && i == loose)) ball(g, i);
     }
     void mouseMove(const juce::MouseEvent& e) override {
         const int b = ballAt(e.position); const bool source = sourceAt(e.position) >= 0; touched(b >= 0 ? b : source ? hintSource : hintPlugged);
+        if (const int v = vineAt(e.position); v >= 0) {   // brushing past a vine gives it a little push
+            const auto now = juce::Time::getMillisecondCounter(); if (now - brushedAt < 120) { auto push = (e.position - brushed) * 3.0f; const float most = 70, d = push.getDistanceFromOrigin(); if (d > most) push *= most / d; auto& w = swing[size_t(v - patch0)]; if (w.speed.getDistanceFromOrigin() < 90) w.speed += push; }
+            brushed = e.position; brushedAt = now;
+        }
         setMouseCursor(b >= 0 ? juce::MouseCursor::UpDownResizeCursor : source ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::DraggingHandCursor);
     }
     void mouseDown(const juce::MouseEvent& e) override {
@@ -235,10 +239,10 @@ public:
     void mouseUp(const juce::MouseEvent& e) override {
         const auto q = e.position; const int d = destAt(q), s = sourceAt(q);
         if (held >= 0) param(held)->endChangeGesture();
-        else if (pulling >= 0 && d >= 0) { const int i = cable(pulling, d); if (!plugged(i)) { remember(); change(i, 0.35f); } touched(i); }
+        else if (pulling >= 0 && d >= 0) { const int i = cable(pulling, d); if (!plugged(i)) { remember(); swing[size_t(i - patch0)] = swing.back(); change(i, 0.35f); } touched(i); }
         else if (loose >= 0 && moved) {
             const int next = looseDest ? (d < 0 ? -1 : cable(sourceOf(loose), d)) : s < 0 ? -1 : cable(s, destOf(loose));   // another jack moves it, anywhere else unplugs it
-            if (next != loose) { remember(); const float v = p.value(loose); change(loose, 0); if (next >= 0) { change(next, v); touched(next); } }
+            if (next != loose) { remember(); const float v = p.value(loose); change(loose, 0); if (next >= 0) { swing[size_t(next - patch0)] = swing[size_t(loose - patch0)]; change(next, v); touched(next); } }
         }
         held = pulling = loose = -1; repaint();
     }
@@ -251,7 +255,29 @@ public:
         if (held >= 0) { param(held)->endChangeGesture(); held = -1; }
         pulling = loose = -1; remember(); change(i, 0); touched(hintGone); repaint();
     }
+    // The vines have weight: they drop into place, lag behind when moved, and bounce a little before they settle. Nothing runs while they are still.
+    void tick() { if (!isTimerRunning()) step(); }
 private:
+    struct Swing { juce::Point<float> at, speed, rest; float value = 0; bool on = false; };   // how far the middle of a vine is from where it hangs at rest
+    void timerCallback() override { step(); }
+    void step() { const double now = juce::Time::getMillisecondCounterHiRes(); const bool was = isTimerRunning(), busy = sway(float(juce::jlimit(0.0, 0.05, (now - lastStep) / 1000))); lastStep = now; if (busy && !was) startTimerHz(60); if (!busy && was) stopTimer(); if (busy || was) repaint(0, jackY - 30, getWidth(), getHeight() - jackY + 30); }
+    bool sway(float dt) {
+        bool busy = false;
+        for (int i = patch0; i <= count; ++i) {   // the last one is the new vine being pulled out of a jack
+            auto& w = swing[size_t(i - patch0)]; if (i == count ? pulling < 0 : !plugged(i)) { w = {}; continue; }
+            const auto e = ends(i); const auto rest = (e.first + e.second) / 2.0f; const float v = i == count ? 0.0f : p.value(i);
+            if (!w.on) { w = {}; w.on = true; w.rest = rest; w.value = v; if (awake && i < count) w.at.y = -16; }
+            w.at -= (rest - w.rest) * 0.5f; w.rest = rest; w.speed.y += juce::jlimit(-60.0f, 60.0f, (v - w.value) * 90); w.value = v;
+            const float down = juce::jlimit(4.0f, 26.0f, (float(getHeight()) - 20 - jackY) / 0.75f - drop(e.first, e.second));   // never swings out of the window
+            for (int k = 0; k < 8; ++k) { const float h = dt / 8; w.speed.x += (-90 * w.at.x - 3.4f * w.speed.x) * h; w.speed.y += (-170 * w.at.y - 4.2f * w.speed.y) * h; w.at += w.speed * h; }
+            w.at.x = juce::jlimit(-40.0f, 40.0f, w.at.x); if (w.at.y > down) { w.at.y = down; w.speed.y = juce::jmin(0.0f, w.speed.y); } w.at.y = juce::jmax(-36.0f, w.at.y);
+            if (w.at.getDistanceFromOrigin() < 0.15f && w.speed.getDistanceFromOrigin() < 1.5f) { w.at = {}; w.speed = {}; } else busy = true;
+        }
+        awake = true; return busy;
+    }
+    std::pair<juce::Point<float>, juce::Point<float>> ends(int i) const { if (i == count) return { from(pulling), mouse }; const auto a = from(sourceOf(i)), b = to(destOf(i)); if (i == loose && moved) return looseDest ? std::pair { a, mouse } : std::pair { mouse, b }; return { a, b }; }
+    juce::Path vine(int i) const { const auto e = ends(i); return hang(e.first, e.second, swing[size_t(i - patch0)].at); }
+    juce::Point<float> knobOn(int i) const { return along(vine(i), i); }
     static juce::Point<float> from(int s) { return { float(sourceX + sourceSlot[s] * sourceStep), float(jackY) }; }
     static juce::Point<float> to(int d) { return { float(destX + destSlot[d] * destStep), float(jackY) }; }
     static juce::Colour colour(int s) { return juce::Colour(std::array<juce::uint32, 8> { 0xff8fdc00, 0xffff4a1c, 0xffa04dff, 0xff00aed0, 0xff12b886, 0xfff0b400, 0xffff5fb0, 0xff3d5bf0 }[size_t(s)]); }
@@ -260,27 +286,30 @@ private:
     void set(int i, float v) { param(i)->setValueNotifyingHost(param(i)->convertTo0to1(v)); }
     void change(int i, float v) { param(i)->beginChangeGesture(); set(i, v); param(i)->endChangeGesture(); }
     // cables hang lower the longer they are; each ball sits at its own place along the cable so they do not stack up
-    static juce::Path hang(juce::Point<float> a, juce::Point<float> b) { const float sag = 34 + std::abs(b.x - a.x) * 0.11f; juce::Path q; q.startNewSubPath(a); q.cubicTo(a.x + (b.x - a.x) * 0.2f, a.y + sag, b.x - (b.x - a.x) * 0.2f, b.y + sag, b.x, b.y); return q; }
-    static juce::Point<float> spot(int i) { const int s = sourceOf(i), d = destOf(i); const auto q = hang(from(s), to(d)); return q.getPointAlongPath(q.getLength() * (0.28f + 0.055f * float(sourceSlot[s] * 3 % 8) + 0.012f * float(destSlot[d]))); }
-    static void draw(juce::Graphics& g, juce::Point<float> a, juce::Point<float> b, int s) {
-        const auto q = hang(a, b); const float length = q.getLength(); g.setColour(colour(s)); g.strokePath(q, { 3, juce::PathStrokeType::curved, juce::PathStrokeType::rounded });
+    static float drop(juce::Point<float> a, juce::Point<float> b) { return 34 + std::abs(b.x - a.x) * 0.11f; }
+    static juce::Path hang(juce::Point<float> a, juce::Point<float> b, juce::Point<float> off = {}) { const float sag = drop(a, b) + off.y; juce::Path q; q.startNewSubPath(a); q.cubicTo(a.x + (b.x - a.x) * 0.2f + off.x, a.y + sag, b.x - (b.x - a.x) * 0.2f + off.x, b.y + sag, b.x, b.y); return q; }
+    static juce::Point<float> spot(int i) { return along(hang(from(sourceOf(i)), to(destOf(i))), i); }
+    static juce::Point<float> along(const juce::Path& q, int i) { const int s = sourceOf(i), d = destOf(i); return q.getPointAlongPath(q.getLength() * (0.28f + 0.055f * float(sourceSlot[s] * 3 % 8) + 0.012f * float(destSlot[d]))); }
+    static void draw(juce::Graphics& g, const juce::Path& q, int s) {
+        const float length = q.getLength(); g.setColour(colour(s)); g.strokePath(q, { 3, juce::PathStrokeType::curved, juce::PathStrokeType::rounded });
         int n = 0;   // the cable is a vine: a leaf every so often, on alternating sides
         for (float at = 16; at < length - 14; at += 17 + float(n * 7 % 5), ++n) {
             const auto p0 = q.getPointAlongPath(at), p1 = q.getPointAlongPath(at + 1); const float l = 9 + float(n * 7 % 6), turn = std::atan2(p1.y - p0.y, p1.x - p0.x) + (n % 2 ? -0.85f : 0.85f);
             juce::Path leaf; leaf.startNewSubPath(0, 0); leaf.quadraticTo(l * 0.5f, -l * 0.38f, l, 0); leaf.quadraticTo(l * 0.5f, l * 0.34f, 0, 0); g.fillPath(leaf, juce::AffineTransform::rotation(turn).translated(p0.x, p0.y));
         }
-        for (auto e : { a, b }) g.fillEllipse(juce::Rectangle<float>(10, 10).withCentre(e));
+        for (auto e : { q.getPointAlongPath(0), q.getCurrentPosition() }) g.fillEllipse(juce::Rectangle<float>(10, 10).withCentre(e));
     }
     void ball(juce::Graphics& g, int i) const {
-        const auto c = spot(i); const float v = p.value(i); chrome(g, c, 12); juce::Path arc; arc.addCentredArc(c.x, c.y, 15, 15, 0, juce::jmin(0.0f, v * 2.35f), juce::jmax(0.0f, v * 2.35f), true);
+        const auto c = knobOn(i); const float v = p.value(i); chrome(g, c, 12); juce::Path arc; arc.addCentredArc(c.x, c.y, 15, 15, 0, juce::jmin(0.0f, v * 2.35f), juce::jmax(0.0f, v * 2.35f), true);
         g.setColour(colour(sourceOf(i)).darker(0.15f)); g.strokePath(arc, { 3, juce::PathStrokeType::curved, juce::PathStrokeType::rounded }); needle(g, c, 12, v * 2.35f);
     }
-    int ballAt(juce::Point<float> q) const { for (int i = count - 1; i >= patch0; --i) if (plugged(i) && spot(i).getDistanceFrom(q) < 14) return i; return -1; }
+    int ballAt(juce::Point<float> q) const { for (int i = count - 1; i >= patch0; --i) if (plugged(i) && knobOn(i).getDistanceFrom(q) < 14) return i; return -1; }
     int endAt(juce::Point<float> q) const { const int d = destAt(q, 18); if (d >= 0) for (int i = count - 1; i >= patch0; --i) if (destOf(i) == d && plugged(i)) return i; return -1; }
-    int vineAt(juce::Point<float> q) const { int best = -1; float near = 8; for (int i = patch0; i < count; ++i) if (plugged(i)) { juce::Point<float> on; hang(from(sourceOf(i)), to(destOf(i))).getNearestPoint(q, on); if (on.getDistanceFrom(q) < near) { near = on.getDistanceFrom(q); best = i; } } return best; }
+    int vineAt(juce::Point<float> q) const { int best = -1; float near = 8; for (int i = patch0; i < count; ++i) if (plugged(i)) { juce::Point<float> on; vine(i).getNearestPoint(q, on); if (on.getDistanceFrom(q) < near) { near = on.getDistanceFrom(q); best = i; } } return best; }
     static int sourceAt(juce::Point<float> q) { for (int s = 0; s < 8; ++s) if (from(s).getDistanceFrom(q) < 22) return s; return -1; }
     static int destAt(juce::Point<float> q, float reach = 25) { for (int d = 0; d < 8; ++d) if (to(d).getDistanceFrom(q) < reach) return d; return -1; }
-    UmbraProcessor& p; std::function<void(int)> touched; std::function<void()> remember; int held = -1, pulling = -1, loose = -1; bool looseDest = true, moved = false; float start = 0; juce::Point<float> mouse;
+    UmbraProcessor& p; std::function<void(int)> touched; std::function<void()> remember; int held = -1, pulling = -1, loose = -1; bool looseDest = true, moved = false; float start = 0; juce::Point<float> mouse, brushed; juce::uint32 brushedAt = 0;
+    std::array<Swing, count - patch0 + 1> swing {}; bool awake = false; double lastStep = 0;
     friend struct SaveTest;
 };
 
@@ -307,7 +336,7 @@ class UmbraEditor final : public juce::AudioProcessorEditor, juce::Timer {
 public:
     friend struct SaveTest;
     explicit UmbraEditor(UmbraProcessor& pr) : AudioProcessorEditor(pr), p(pr), bay(pr, [this](int i) { say(i); }, [this] { p.remember(); }) {
-        skin = juce::ImageCache::getFromMemory(BinaryData::skin_jpg, BinaryData::skin_jpgSize);
+        skin = juce::ImageCache::getFromMemory(BinaryData::skin_jpg, BinaryData::skin_jpgSize); lightUp();
         for (size_t i = 0; i < patch0; ++i) {
             auto& k = knobs[i]; k.id = spots[i].id; k.setSliderStyle(juce::Slider::RotaryVerticalDrag); k.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0); k.setMouseDragSensitivity(180);
             if (spots[i].size == 0) {
@@ -331,10 +360,9 @@ public:
     }
     void paint(juce::Graphics& g) override {
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.drawImage(skin, getLocalBounds().toFloat());
-        // The picture of the sun never moves. Light swells over it: a slow breath at rest, and up to about 25% more while notes are held, beating gently.
-        const float t = float(std::fmod(sunTime, 7.0 * 60)), light = 0.10f * (0.5f - 0.5f * std::cos(t * twoPi / 7)) + 0.25f * power * (0.8f + 0.2f * std::sin(t * twoPi / 2)); const juce::Point<float> c { 460, 150 };
-        juce::ColourGradient glow(juce::Colour(0xfffff060).withAlpha(light), c, juce::Colour(0x00fff060), c.translated(150, 0), true); for (float at : { 0.2f, 0.35f, 0.5f, 0.65f, 0.8f }) glow.addColour(at, juce::Colour(0xfffff060).withAlpha(light * std::exp(-at * at * 3) * (1 - at * at)));
-        g.setGradientFill(glow); g.fillEllipse(c.x - 150, c.y - 150, 300, 300); { juce::GlyphArrangement word; const auto f = type(11.5f); word.addLineOfText(f, "Cutoff", c.x - juce::GlyphArrangement::getStringWidth(f, "Cutoff") / 2, 222); g.setColour(ink); word.draw(g); }   // the label stays crisp
+        // The picture of the sun never moves. A lit-up copy of it fades in and out on top: a slow breath at rest, and brighter the longer notes are held, beating gently.
+        g.setOpacity(light()); g.drawImage(lit, sunArea.toFloat()); g.setOpacity(1);
+        { juce::GlyphArrangement word; const auto f = type(11.5f); word.addLineOfText(f, "Cutoff", 460 - juce::GlyphArrangement::getStringWidth(f, "Cutoff") / 2, 222); g.setColour(ink); word.draw(g); }   // the label stays crisp
         const int i = current(); const bool his = p.mine().isNotEmpty(); const bool rolled = p.mine() == UmbraProcessor::unnamed; const juce::String name = his ? p.mine().trim() : juce::String(presets[p.getCurrentProgram()].name), number = rolled || (his && i < numPresets) ? juce::String() : juce::String(i + 1);
         float size = 40; const float wide = juce::GlyphArrangement::getStringWidth(type(size, true, -0.045f), name); if (wide > 268) size *= 268 / wide;
         const auto big = type(size, true, -0.045f), small = type(size * 0.36f); const float w = juce::GlyphArrangement::getStringWidth(big, name), all = w + 3 + juce::GlyphArrangement::getStringWidth(small, number), x = 460 - all / 2;
@@ -385,6 +413,23 @@ private:
     void bin() { const auto i = current() - numPresets; if (i < 0) return; const bool gone = library[size_t(i)].file.moveToTrash(); if (gone) p.setMine({}); library = UmbraProcessor::saved(); repaint(); tell(gone ? "Moved to the Trash" : "Couldn't move it", 96); }
     void tell(const juce::String& t, int ticks) { note = t; quietFor = ticks; repaint(290, 256, 340, 70); }
     void step(int by) { library = UmbraProcessor::saved(); const int all = numPresets + int(library.size()); choose((current() + all + by) % all); }
+    // How lit the sun is, 0 to 1
+    float light() const { const float t = float(std::fmod(sunTime, 60.0)), breath = 0.5f - 0.5f * std::cos(t * twoPi / 5), beat = 0.5f + 0.5f * std::sin(t * twoPi / 1.5f); return 0.28f * breath * (1 - power) + power * (0.8f + 0.2f * beat); }
+    // Makes the lit-up copy: wherever the picture is sunny (yellow, green, red, not blue) it gets brighter and warmer, with a soft bloom around it
+    void lightUp() {
+        const int w = sunArea.getWidth() * 2, h = sunArea.getHeight() * 2, x0 = sunArea.getX() * 2, y0 = sunArea.getY() * 2; lit = juce::Image(juce::Image::ARGB, w, h, true, juce::SoftwareImageType());
+        const auto from = juce::SoftwareImageType().convert(skin); const juce::Image::BitmapData in(from, juce::Image::BitmapData::readOnly); juce::Image::BitmapData out(lit, juce::Image::BitmapData::writeOnly);
+        std::vector<float> sunny(size_t(w * h)), bloom, side(size_t(juce::jmax(w, h)));
+        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) { const auto c = in.getPixelColour(x + x0, y + y0); sunny[size_t(y * w + x)] = juce::jlimit(0.0f, 1.0f, juce::jmax(c.getFloatRed(), c.getFloatGreen()) - c.getFloatBlue()); }
+        bloom = sunny; constexpr int reach = 22;
+        for (int pass = 0; pass < 4; ++pass) { const bool across = pass % 2 == 0; const int n = across ? w : h, lines = across ? h : w, step = across ? 1 : w, next = across ? w : 1;   // two box blurs each way is close to a soft round one
+            for (int k = 0; k < lines; ++k) { float* p0 = bloom.data() + k * next; float sum = 0; for (int i = -reach; i <= reach; ++i) sum += p0[juce::jlimit(0, n - 1, i) * step]; for (int i = 0; i < n; ++i) { side[size_t(i)] = sum / (2 * reach + 1); sum += p0[juce::jmin(n - 1, i + reach + 1) * step] - p0[juce::jmax(0, i - reach) * step]; } for (int i = 0; i < n; ++i) p0[i * step] = side[size_t(i)]; } }
+        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
+            const float r = std::hypot(float(x + x0) / 2 - 460, float(y + y0) / 2 - 150) / 198, edge = juce::jlimit(0.0f, 1.0f, (1 - r) * 3), k = juce::jmin(1.0f, 0.34f * sunny[size_t(y * w + x)] + 0.42f * bloom[size_t(y * w + x)]); const auto c = in.getPixelColour(x + x0, y + y0);
+            auto up = [k](float v, float warm) { return 1 - (1 - v) * (1 - k * warm); }; out.setPixelColour(x, y, juce::Colour::fromFloatRGBA(up(c.getFloatRed(), 1), up(c.getFloatGreen(), 0.85f), up(c.getFloatBlue(), 0.4f), edge));
+        }
+    }
+    static inline const juce::Rectangle<int> sunArea { 262, 0, 396, 350 };
     // Holding notes slowly charges the sun up to a limit (nearly there after about 6 seconds); letting go cools it down in about 2.
     void alive() { const double now = juce::Time::getMillisecondCounterHiRes(); charge(juce::jlimit(0.0, 0.2, (now - lastFrame) / 1000), p.holding()); lastFrame = now; }
     void charge(double dt, bool on) { power += ((on ? 1.0f : 0.0f) - power) * (1 - std::exp(-float(dt) / (on ? 2.6f : 0.7f))); sunTime += dt; }
@@ -392,13 +437,13 @@ private:
     void choose(int i) { finish(false); p.remember(); if (i < numPresets) p.setCurrentProgram(i); else if (i - numPresets < int(library.size())) p.open(library[size_t(i - numPresets)]); p.updateHostDisplay(juce::AudioProcessorListener::ChangeDetails().withProgramChanged(true)); note.clear(); repaint(); focus(); }
     void say(int i) { if (naming.isVisible() || question.isVisible()) return; note = i == PatchBay::hintPlugged ? juce::String("Pull off or double-click to unplug") : i == PatchBay::hintGone ? juce::String("Unplugged") : i < 0 ? juce::String("Drag this to a jack on the right") : nameOf(i) + "  " + show(i, p.value(i)) + (i >= patch0 ? "   Double-click to unplug" : ""); quietFor = 48; repaint(290, 256, 340, 70); }
     void timerCallback() override {
-        if (isShowing()) { if (!focused) { focused = true; focus(); } alive(); repaint(310, 0, 300, 300); }
+        if (isShowing()) { if (!focused) { focused = true; focus(); } alive(); repaint(sunArea); bay.tick(); }
         if (undoButton.isEnabled() == p.past.empty()) undoButton.setEnabled(!p.past.empty());
         float sum = float(p.getCurrentProgram()) * 100 + float(p.mine().hashCode() % 1000); for (int i = patch0; i < count; ++i) sum += p.value(i) * float(i);
         if (!juce::exactlyEqual(sum, last)) { last = sum; repaint(); }
         if (quietFor > 0 && --quietFor == 0) { note.clear(); repaint(290, 256, 340, 70); }
     }
-    UmbraProcessor& p; std::vector<UmbraProcessor::Saved> library; Pill saveButton { "Save" }, undoButton { "Undo" }, shuffleButton { "Shuffle" }; double lastFrame = juce::Time::getMillisecondCounterHiRes(), sunTime = 0; float power = 0; Question question; juce::String renaming; bool focused = false; juce::TextEditor naming; juce::LookAndFeel_V4 menuLook; juce::Image skin; std::array<Knob, patch0> knobs; std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, patch0> links; std::array<std::unique_ptr<Switch>, patch0> switches; std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>, patch0> presses; PatchBay bay;
+    UmbraProcessor& p; std::vector<UmbraProcessor::Saved> library; Pill saveButton { "Save" }, undoButton { "Undo" }, shuffleButton { "Shuffle" }; double lastFrame = juce::Time::getMillisecondCounterHiRes(), sunTime = 0; float power = 0; juce::Image lit; Question question; juce::String renaming; bool focused = false; juce::TextEditor naming; juce::LookAndFeel_V4 menuLook; juce::Image skin; std::array<Knob, patch0> knobs; std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, patch0> links; std::array<std::unique_ptr<Switch>, patch0> switches; std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>, patch0> presses; PatchBay bay;
     juce::String note; int quietFor = 0; float last = -1;
 };
 juce::AudioProcessorEditor* UmbraProcessor::createEditor() { return new UmbraEditor(*this); }

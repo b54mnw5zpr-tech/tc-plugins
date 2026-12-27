@@ -67,6 +67,12 @@ struct SaveTest {
             m.addEvent(juce::MidiMessage::noteOff(1, 60), 0); o.processBlock(b, m); juce::Thread::sleep(300); CHECK(!o.holding());
             float was = e.power = 0; for (int k = 0; k < 24 * 20; ++k) { e.charge(1 / 24.0, true); CHECK(e.power >= was && e.power <= 1); was = e.power; if (k == 24) CHECK(was < 0.4f); } CHECK(was > 0.95f); for (int k = 0; k < 24 * 5; ++k) e.charge(1 / 24.0, false); CHECK(e.power < 0.02f);
         }
+        {   // the vines: still at first, drop in and bounce when a sound changes, stay inside the window, then settle and stop
+            UmbraProcessor o; UmbraEditor f(o); auto& v = f.bay; for (int i = patch0; i < count; ++i) v.set(i, 0); v.set(cable(0, 0), .5f); CHECK(!v.sway(0.02f)); v.set(cable(1, 7), .4f); CHECK(v.sway(0.001f));
+            auto lowest = [](const juce::Path& q) { float y = 0; const float l = q.getLength(); for (int k = 0; k <= 40; ++k) y = std::max(y, q.getPointAlongPath(l * float(k) / 40).y); return y; };
+            const auto w = size_t(cable(1, 7) - patch0); float low = 0, high = 0; int n = 0; while (v.sway(1 / 60.0f) && ++n < 600) { low = std::max(low, v.swing[w].at.y); high = std::min(high, v.swing[w].at.y); CHECK(lowest(v.vine(cable(1, 7))) < 710); } CHECK(low > 3); CHECK(low < 16); CHECK(high >= -16.1f); CHECK(n > 30 && n < 300);
+            v.pulling = 0; v.mouse = PatchBay::from(0); v.sway(0.02f); float lag = 0; for (int k = 0; k < 40; ++k) { v.mouse += juce::Point<float>(15, k % 2 ? 9.0f : -9.0f); v.sway(1 / 60.0f); CHECK(lowest(v.vine(count)) < 715); lag = std::min(lag, v.swing.back().at.x); } CHECK(lag < -5); v.pulling = -1; CHECK(std::isfinite(v.swing[w].at.y)); v.sway(0.02f); CHECK(!v.swing.back().on);
+        }
         // a song saved by the first version, which had only 20 cables, opens the same
         p.setCurrentProgram(49); juce::MemoryBlock m; p.getStateInformation(m); auto x = juce::AudioProcessor::getXmlFromBinary(m.getData(), int(m.getSize())); int cut = 0;
         for (auto* c = x->getFirstChildElement(); c != nullptr;) { auto* n = c->getNextElement(); for (int i = patch0 + 20; i < count; ++i) if (c->getStringAttribute("id") == idOf(i)) { x->removeChildElement(c, true); ++cut; break; } c = n; }
