@@ -289,10 +289,10 @@ struct Gleam final : juce::Component {
     double clock = juce::Time::getMillisecondCounterHiRes();
     void paint(juce::Graphics& g) override {
         const float t = float(std::fmod((juce::Time::getMillisecondCounterHiRes() - clock) / 1000.0, 7.0 * 23.0)), b = 0.5f - 0.5f * std::cos(t * twoPi / 7), turn = t * twoPi / 23; const juce::Point<float> c { 110, 110 };
-        juce::ColourGradient corona(juce::Colour(0x00fff27a), c, juce::Colour(0x00fff27a), c.translated(104, 0), true); corona.addColour(0.40, juce::Colour(0x00fff27a)); corona.addColour(0.47, juce::Colour(0xfffff27a).withAlpha(0.06f + 0.34f * b)); g.setGradientFill(corona); g.fillEllipse(6, 6, 208, 208);
+        juce::ColourGradient corona(juce::Colour(0x00fff27a), c, juce::Colour(0x00fff27a), c.translated(104, 0), true); corona.addColour(0.40, juce::Colour(0x00fff27a)); corona.addColour(0.47, juce::Colour(0xfffff27a).withAlpha(0.06f + 0.38f * b)); g.setGradientFill(corona); g.fillEllipse(6, 6, 208, 208);
         { juce::GlyphArrangement word; const auto f = type(11.5f); word.addLineOfText(f, "Cutoff", c.x - juce::GlyphArrangement::getStringWidth(f, "Cutoff") / 2, 182); g.setColour(ink); word.draw(g); }   // keep the label crisp under the glow
-        juce::Path disc; disc.addEllipse(c.x - 47, c.y - 47, 94, 94); juce::Graphics::ScopedSaveState keep(g); g.reduceClipRegion(disc); const auto h = c.getPointOnCircumference(22, turn);
-        g.setGradientFill({ juce::Colour(0xffffc23c).withAlpha(0.20f + 0.22f * b), h, juce::Colour(0x00ffc23c), h.translated(46, 0), true }); g.fillPath(disc);
+        juce::Path disc; disc.addEllipse(c.x - 47, c.y - 47, 94, 94); juce::Graphics::ScopedSaveState keep(g); g.reduceClipRegion(disc); const auto h = c.getPointOnCircumference(24, turn);
+        g.setGradientFill({ juce::Colour(0xffffc23c).withAlpha(0.20f + 0.25f * b), h, juce::Colour(0x00ffc23c), h.translated(46, 0), true }); g.fillPath(disc);
     }
 };
 
