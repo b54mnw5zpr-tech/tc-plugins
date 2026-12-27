@@ -57,13 +57,15 @@ struct Voice { int note = -1; bool on = false, held = false; uint64_t age = 0; f
 class Synth {
 public:
     static constexpr int voicesMax = 14, chunk = 16;
+    Synth() { sound.layers.reserve(3); next.layers.reserve(3); }
     void prepare(double rate) {
         sr = float(rate); over = sr < 80000 ? 2 : 1; osr = sr * float(over); if (sound.layers.empty()) sound.layers.push_back(L());
         for (auto& v : voices) { v = Voice {}; for (auto& p : v.part) p.wire.assign(size_t(osr / 18), 0.0f); }
         for (auto& b : bus) b = Bus {}; for (int i = 0; i < 3; ++i) build(i); fill = chunk; down[0] = down[1] = Half {}; fade = 1; pending = false;
+        for (auto& w : warm) w.tune(190, .6f, sr);
         cho.size(.04f, sr); ecL.size(1.3f, sr); ecR.size(1.3f, sr); plate.prepare(sr); choP = panP = 0; ecl = ecr = 0; dc[0] = dc[1] = dcv[0] = dcv[1] = 0;
     }
-    void choose(const Instrument& i) { next = i; pending = true; }                               // fades out for a few thousandths of a second, then swaps
+    void choose(const Instrument& i) { if (active() == 0) { chooseNow(i); return; } next = i; pending = true; }                               // fades out for a few thousandths of a second, then swaps
     void chooseNow(const Instrument& i) { sound = i; pending = false; fade = 1; for (auto& v : voices) v.on = false; for (int j = 0; j < 3; ++j) build(j); }
     const Instrument& current() const { return pending ? next : sound; }
     void turn(const Instrument& i) { if (pending) next = i; else if (i.layers.size() == sound.layers.size()) { for (size_t j = 0; j < i.layers.size(); ++j) if (std::abs(i.layers[j].hp - sound.layers[j].hp) > .01f) for (auto& h : bus[j].hp) h.tune(std::max(bus[j].shape.hp, i.layers[j].hp), .7f, osr); sound = i; } }   // the same sound with the panel moved
@@ -71,6 +73,7 @@ public:
     void allOff() { sustain = false; for (auto& v : voices) if (v.on) { v.held = false; release(v); } keyCount = 0; }
     int active() const { int n = 0; for (auto& v : voices) n += v.on; return n; }
     void noteOn(int note, float vel) {
+        if (pending) chooseNow(next);                                                             // never swallow a note played right after switching sounds
         for (int i = 0; i < keyCount; ++i) if (keys[i] == note) { for (; i + 1 < keyCount; ++i) keys[i] = keys[i + 1]; --keyCount; }
         if (keyCount == 32) { for (int i = 0; i < 31; ++i) keys[i] = keys[i + 1]; --keyCount; } keys[keyCount++] = note;
         if (sound.mono) for (auto& v : voices) if (v.on && v.held) { v.note = note; v.vel = vel; return; }
@@ -99,6 +102,7 @@ public:
         }
     }
     bool silent() const { return active() == 0; }
+    float wet = 1;   // all the echo and reverb at once: 0 is bone dry, 1 is how the sound was made, 2 is swimming
 private:
     struct Bus { Svf peak[2][5], cab[2][2], wah[2], hp[2]; Shape shape {}; float env = 0, L[16] {}, R[16] {}; };
     void build(int i) {
@@ -116,7 +120,7 @@ private:
         }
         const float f = hz(note), loud = .35f + .65f * vel;
         if (l.kind == Struck) strike(p, l, f, vel, loud);
-        if (l.kind == String) pluck(p, l, f, vel, loud);
+        if (l.kind == Plucked) pluck(p, l, f, vel, loud);
         if (l.kind == Fm) for (int i = 0; i < 4; ++i) p.el[i] = 1;
     }
     void strike(Part& p, const Layer& l, float f, float vel, float loud) {
@@ -184,7 +188,7 @@ private:
         const float v = p.vel - .7f;
         if (p.fresh) p.near = l.cut; else p.near += (l.cut - p.near) * std::min(1.0f, dt * 180);
         p.filt.run(l.fa, l.fd, l.fs, l.fr, dt);
-        const float oct = l.key * (note - 60) / 12 + l.env * p.filt.v * (.55f + .65f * p.vel) + v * l.feel * 2.2f + p.drift[0] * .03f + mod * .4f, cut = std::clamp(p.near * std::exp2(oct), 30.0f, osr * .42f);
+        const float oct = l.key * (note - 60) / 12 + l.env * p.filt.v * (.55f + .65f * p.vel) + v * l.feel * 2.2f + p.drift[0] * .03f + mod * .4f + l.vibCut * 2 * sine(p.vibP[0]), cut = std::clamp(p.near * std::exp2(oct), 30.0f, osr * .42f);
         const float g1 = std::tan(3.14159265f * cut / osr), k = std::clamp(l.res, 0.0f, 1.0f); const int n = l.players; const bool two = l.wide > 0 && n > 1; const int ch = two ? 2 : 1;
         p.pwmP += l.pwmRate * dt; if (p.pwmP > 1) p.pwmP -= 1; const float pw = std::clamp(l.pw + l.pwm * .5f * sine(p.pwmP), .04f, .96f);
         for (int i = 0; i < n; ++i) { const auto j = size_t(i); const float st = vibrato(p, l, i, depth, dt), f = hz(note + st) / osr; p.d1[j] = std::min(f, .45f); p.d2[j] = std::min(f * std::exp2((l.semi2 + l.cents2 * .01f + p.drift[(j + 1) % 7] * .015f) / 12), .45f); }
@@ -274,9 +278,11 @@ private:
         choP += .62f / sr; if (choP >= 1) choP -= 1; const float mid = (l + r) * .5f; cho.write(mid);
         if (amt > .001f) { const float w = sine(choP), z = sine(choP * 1 + .25f); const float a = cho.read((.0062f + .0018f * w) * sr), c = cho.read((.0071f - .0019f * z) * sr), t = cho.read((.017f + .0009f * z) * sr); l = l * (1 - .25f * amt) + (a * .75f + t * .2f) * amt; r = r * (1 - .25f * amt) + (c * .75f - t * .2f) * amt; }
         if (sound.pan > 0) { panP += sound.panRate / sr; if (panP >= 1) panP -= 1; const float w = sine(panP) * sound.pan; l *= 1 + w; r *= 1 - w; }
-        const float ec = sound.echo; ecT += (sound.echoTime - ecT) * .0004f;
+        // Thickness: a fuller bottom and a console leaning in, all before any room is added
+        l *= sound.trim; r *= sound.trim; warm[0].run(l); warm[1].run(r); l = soft((l + warm[0].low * .32f) * 1.7f) * .66f; r = soft((r + warm[1].low * .32f) * 1.7f) * .66f;
+        const float ec = sound.echo * wet; ecT += (sound.echoTime - ecT) * .0004f;
         const float el = ecL.read(ecT * sr), er = ecR.read(std::min(1.29f, ecT * 1.5f) * sr); ecl += (el - ecl) * .32f; ecr += (er - ecr) * .32f; const float send = (l + r) * .5f; ecL.write(soft(send + ecr * .38f)); ecR.write(soft(send + ecl * .3f)); l += ecl * ec; r += ecr * ec;
-        const float pl = sound.plate; float a, c; plate.run((l + r) * .5f, sound.plateTime, .55f, 18, a, c); l += a * pl; r += c * pl;
+        const float pl = sound.plate * wet; float a, c; plate.run((l + r) * .5f, sound.plateTime, .55f, 18, a, c); l += a * pl; r += c * pl;
         auto block_ = [&](int i, float x) { const auto j = size_t(i); const float y = x - dc[j] + .9993f * dcv[j]; dc[j] = x; dcv[j] = y; return y; }; l = block_(0, l); r = block_(1, r);
         if (!std::isfinite(l + r)) { l = r = 0; prepareAgain(); }
     }
@@ -284,6 +290,6 @@ private:
 
     float sr = 48000, osr = 96000; int over = 2, fill = 0, keyCount = 0, keys[32] {}; float mixL[chunk] {}, mixR[chunk] {}, fade = 1, bend = 0, mod = 0, lastNote = -1, choP = 0, panP = 0, ecl = 0, ecr = 0, ecT = .25f, dc[2] {}, dcv[2] {};
     bool sustain = false, pending = false; uint64_t clock = 0; Random rnd; Instrument sound, next;
-    std::array<Voice, voicesMax> voices; std::array<Bus, 3> bus; std::vector<float> ex; Half down[2]; Delay cho, ecL, ecR; Plate plate;
+    std::array<Voice, voicesMax> voices; std::array<Bus, 3> bus; std::vector<float> ex; Half down[2]; Svf warm[2]; Delay cho, ecL, ecR; Plate plate;
 };
 }

@@ -11,7 +11,7 @@ for p in place(SYN if face=='synth' else DRM):
     if p['kind']=='choice':
         for i,o in enumerate(p['opts']):T(p['x'],p['y0']+(p['y1']-p['y0'])/4*(i+.5)-1.5,o,F('BarlowSemi',9),'#160c26')
 for id,x0,x1,lab,c in BTN:T((x0+x1)/2,(BY[0]+BY[1])/2-1.5,lab,F('BarlowSemi',11.5),'#160c26')
-T(640,783,name,F('Michroma',11),'#efe9ff')
+if name!='-':T(640,783,name,F('Michroma',11),'#efe9ff')
 im.save(o1)
 x0,y0,x1,y1=SCREEN;w,h=int((x1-x0)*k),int((y1-y0)*k);q=Image.new('RGB',(w,h),'#07040e');d=ImageDraw.Draw(q)
 g,t,m=('QUINCY STACKS','Midnight Bass','Thriller: the bass line') if face=='synth' else ('PERCUSSION KIT',"Startin' Something",'cuica, berimbau, agogo, stomp board')

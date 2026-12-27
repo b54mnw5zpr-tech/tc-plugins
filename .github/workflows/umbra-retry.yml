@@ -1,7 +1,7 @@
-name: Retry Umbra build when GitHub had no free Mac
+name: Retry a plugin build when GitHub had no free Mac
 on:
   workflow_run:
-    workflows: [Build Umbra for Mac]
+    workflows: [Build Umbra for Mac, Build Moonfloor for Mac]
     types: [completed]
 permissions:
   actions: write

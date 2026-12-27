@@ -114,5 +114,5 @@ if 'hero' in a:
     x0,y0,x1,y1=SCREEN;im2=bpy.data.images.load(a[-2]);me=bpy.data.meshes.new('scr');z=1.119;me.from_pydata([(X(x0),Y(y1),z),(X(x1),Y(y1),z),(X(x1),Y(y0),z),(X(x0),Y(y0),z)],[],[(0,1,2,3)]);uv=me.uv_layers.new()
     for i,q in enumerate(((0,0),(1,0),(1,1),(0,1))):uv.data[i].uv=q
     sm=mat('scrn','#000000',.08);t=sm.node_tree;b=t.nodes['Principled BSDF'];tx=t.nodes.new('ShaderNodeTexImage');tx.image=im2;t.links.new(tx.outputs['Color'],b.inputs['Emission Color']);b.inputs['Emission Strength'].default_value=2.2;link(bpy.data.objects.new('scr',me),sm)
-if only:cam.ortho_scale=W/P/8;sc.render.resolution_x=int(W/8*scale);sc.render.resolution_y=int(W/8*scale)
+if only:cam.ortho_scale=W/P/8;sc.cycles.samples=48;sc.render.resolution_x=int(W/8*scale);sc.render.resolution_y=int(W/8*scale)
 sc.render.image_settings.file_format='PNG';sc.render.image_settings.color_mode='RGBA' if only else 'RGB';sc.render.filepath=out;bpy.ops.render.render(write_still=True)

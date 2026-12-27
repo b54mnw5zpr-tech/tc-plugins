@@ -14,21 +14,21 @@ RED,ORG,YEL,GRN,BLU,WHT,PNK='#e8402c','#ff8a1f','#ffd23a','#3fd07a','#38a8ff','#
 # name, row, x0, x1, colour, controls: (kind, id, label)
 S='slider';K='knob';B='big';C='choice';T='toggle'
 SYN=[
-("LFO",1,62,184,GRN,[(S,'lfoRate','RATE'),(S,'lfoDepth','VIBRATO'),(S,'lfoDelay','DELAY')]),
+("LFO",1,62,184,GRN,[(S,'lfoRate','RATE'),(S,'lfoDepth','VIB'),(S,'lfoDelay','DELAY'),(S,'lfoCut','FILTER')]),
 ("VCO-1",1,190,336,ORG,[(C,'wave1','WAVE',('SAW','PULSE','TRI','SINE')),(S,'pw','WIDTH'),(S,'pwm','PWM')]),
-("VCO-2",1,342,560,ORG,[(C,'wave2','WAVE',('SAW','PULSE','TRI','SINE')),(S,'range2','RANGE'),(S,'fine2','FINE'),(S,'mix2','MIX'),(T,'sync','SYNC')]),
-("MIXER",1,566,656,YEL,[(S,'sub','SUB'),(S,'noise','NOISE')]),
+("VCO-2",1,342,560,ORG,[(C,'wave2','WAVE',('SAW','PULSE','TRI','SINE')),(S,'range2','RANGE'),(S,'fine2','FINE'),(S,'mix2','MIX'),(S,'xmod','X-MOD'),(T,'sync','SYNC')]),
+("MIXER",1,566,656,YEL,[(S,'sub','SUB'),(S,'noise','NOISE'),(S,'air','AIR')]),
 ("VCF",1,662,1004,RED,[(S,'hpf','LOW CUT'),(C,'ftype','TYPE',('24dB','12dB','BAND','HIGH')),(B,'cutoff','CUTOFF'),(S,'res','RES'),(S,'fenv','ENV'),(S,'fkey','KEY')]),
 ("UNISON",1,1010,1218,BLU,[(S,'players','PLAYERS'),(S,'detune','DETUNE'),(S,'width','SPREAD'),(S,'glide','GLIDE'),(T,'mono','MONO')]),
 ("ENV-1  FILTER",2,62,226,RED,[(S,'fa','A'),(S,'fd','D'),(S,'fs','S'),(S,'fr','R')]),
 ("ENV-2  LOUDNESS",2,232,396,GRN,[(S,'aa','A'),(S,'ad','D'),(S,'as','S'),(S,'ar','R')]),
-("HEAT",2,402,560,ORG,[(K,'drive','DRIVE'),(K,'wah','WAH')]),
-("STUDIO",2,566,1004,PNK,[(K,'chorus','CHORUS'),(K,'echo','ECHO'),(K,'time','TIME'),(K,'plate','PLATE'),(K,'size','SIZE')]),
-("OUTPUT",2,1010,1218,WHT,[(K,'touch','TOUCH'),(K,'volume','VOLUME')])]
+("HEAT",2,402,596,ORG,[(K,'drive','DRIVE'),(K,'wah','WAH'),(K,'cab','AMP')]),
+("STUDIO",2,602,1004,PNK,[(K,'chorus','CHORUS'),(K,'trem','TREMOLO'),(K,'echo','ECHO'),(K,'time','TIME'),(K,'plate','PLATE'),(K,'size','SIZE')]),
+("OUTPUT",2,1010,1218,WHT,[(K,'touch','TOUCH'),(K,'wet','DRY / WET'),(K,'volume','VOLUME')])]
 DRM=[
 ("PADS",0,62,806,PNK,[]),
 ("SELECTED PAD",1,814,1218,ORG,[(K,'tune','TUNE'),(K,'decay','DECAY'),(K,'tone','TONE'),(K,'pan','PAN'),(K,'level','LEVEL')]),
-("ROOM & TAPE",2,814,1218,BLU,[(K,'room','ROOM'),(K,'rsize','SIZE'),(K,'punch','PUNCH'),(K,'grit','GRIT'),(K,'dvolume','VOLUME')])]
+("ROOM & TAPE",2,814,1218,BLU,[(K,'wet','DRY / WET'),(K,'rsize','SIZE'),(K,'punch','PUNCH'),(K,'grit','GRIT'),(K,'volume','VOLUME')])]
 def place(face):
     o=[]
     for n,row,x0,x1,c,l in face:
@@ -41,7 +41,7 @@ def pads():
     for i in range(16):
         c,r=i%8,i//8;x=68+c*92;y=(322,180)[r];o.append((x,y,x+84,y+112 if r==0 else y+112))
     return o
-BTN=[('synth',62,196,'SYNTH','#b9a6ff'),('drums',202,356,'PERCUSSION','#b9a6ff'),('prev',412,460,'<',WHT),('next',466,514,'>',WHT),('save',540,608,'SAVE',GRN),('undo',614,682,'UNDO',YEL),('shuffle',688,776,'SHUFFLE',ORG),('octdown',836,904,'OCT -',BLU),('octup',910,978,'OCT +',BLU),('hold',984,1052,'HOLD',RED),('panic',1112,1218,'ALL OFF',WHT)]
+BTN=[('synth',62,196,'SYNTH','#b9a6ff'),('drums',202,356,'PERCUSSION','#b9a6ff'),('prev',412,460,'<',WHT),('next',466,514,'>',WHT),('save',540,608,'SAVE',GRN),('shuffle',614,694,'RANDOM',ORG),('undo',700,768,'UNDO',YEL),('octdown',836,904,'OCT -',BLU),('octup',910,978,'OCT +',BLU),('hold',984,1052,'HOLD',RED),('panic',1112,1218,'ALL OFF',WHT)]
 BY=(494,518)
 def whites():
     x0,y0,x1,y1=KEYS;w=(x1-x0)/WHITE;return [(x0+i*w,y0,x0+(i+1)*w,y1) for i in range(WHITE)]

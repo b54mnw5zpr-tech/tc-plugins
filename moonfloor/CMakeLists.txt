@@ -1,0 +1,21 @@
+cmake_minimum_required(VERSION 3.22)
+set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "")
+set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
+project(Moonfloor VERSION 0.1.0 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(JUCE_DIR "" CACHE PATH "JUCE 8 checkout")
+add_subdirectory(${JUCE_DIR} juce EXCLUDE_FROM_ALL)
+set(FORMATS VST3)
+if(APPLE)
+  list(APPEND FORMATS AU)
+endif()
+# The two codes and the bundle id identify the plugin inside saved projects: never change them after the first release.
+juce_add_plugin(Moonfloor COMPANY_NAME "TC" BUNDLE_ID com.tcplugins.moonfloor
+  PLUGIN_MANUFACTURER_CODE Tcpl PLUGIN_CODE Moo1 FORMATS ${FORMATS} PRODUCT_NAME "Moonfloor"
+  IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE VST3_CATEGORIES Instrument Synth Drum AU_MAIN_TYPE kAudioUnitType_MusicDevice)
+file(GLOB CAPS art/cap*.png)
+juce_add_binary_data(MoonArt SOURCES art/synth.jpg art/synth-lit.jpg art/drums.jpg art/drums-lit.jpg ${CAPS} art/fonts/BarlowSemi.ttf)
+target_sources(Moonfloor PRIVATE src/Plugin.cpp)
+target_compile_definitions(Moonfloor PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+target_link_libraries(Moonfloor PRIVATE MoonArt juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)

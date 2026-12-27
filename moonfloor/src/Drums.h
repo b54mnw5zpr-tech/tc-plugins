@@ -41,6 +41,10 @@ inline const std::vector<DrumSound>& drumSounds() {
         add("Eight-O Clap", "Billie Jean / P.Y.T. / Thriller clap", H().hiss(Bp, 1080, 1.15f, 2.3f, .03f, .0003f, 4, .0105f).hiss(Bp, 1200, .8f, .55f, .19f, .03f).mix(1.23f, 0, .14f));
         add("Eight-O Boom", "Long analog bass drum", H().body(115, 47, .014f, .85f, 1.1f, .15f).hiss(Lo, 3000, .7f, .25f, .004f).mix(1, 0, 0));
         add("Eight-O Cowbell", "Two square waves pretending to be a bell", H().ring({ { 541, .55f, .22f }, { 801, .6f, .22f }, { 1623, .2f, .1f }, { 2403, .18f, .1f } }).dirt(.9f).mix(0.94f, .25f, .05f));
+        add("Purple Kick", "The Minneapolis machine: kick, tuned down", H().body(135, 43, .02f, .27f, 1.1f, .5f).hiss(Bp, 1900, .8f, .5f, .007f).dirt(.35f, 1).mix(1, 0, .02f));
+        add("Purple Snare", "The Minneapolis machine: snare, tuned down until it growls", H().skin(141, .6f, .17f).hiss(Bp, 2200, .5f, 1.2f, .15f).hiss(Hi, 4600, .7f, .3f, .1f).dirt(.4f, 1).mix(.95f, 0, .14f));
+        add("Purple Knock", "The famous knock: a side stick tuned way down", H().ring({ { 214, .75f, .075f }, { 742, .7f, .05f }, { 1160, .3f, .03f } }).hiss(Bp, 1700, 1, .4f, .01f).dirt(.4f, 1).mix(.85f, .1f, .16f));
+        add("Purple Clap", "Clap run through a guitar pedal", H().hiss(Bp, 980, 1.2f, 2, .11f, .0004f, 4, .012f).dirt(.7f, 1).mix(.8f, 0, .2f));
         g = "Live Room";
         add("Zipped Kick", "Billie Jean: kick in a zipped cover, dry and close", H().body(150, 63, .013f, .12f, 1.15f, .35f).ring({ { 92, .35f, .06f }, { 176, .14f, .04f } }).hiss(Bp, 3400, .9f, .75f, .005f).hiss(Lo, 600, .7f, .5f, .018f).dirt(.2f).mix(1, 0, .03f));
         add("Disco Kick", "Don't Stop: four on the floor", H().body(140, 57, .02f, .2f, 1.1f, .3f).ring({ { 80, .3f, .12f } }).hiss(Bp, 2700, .8f, .6f, .007f).dirt(.15f).mix(1, 0, .06f));
@@ -110,6 +114,7 @@ inline const std::vector<Kit>& kits() {
         { "Five Brothers", "I Want You Back", { "Pillow Kick", "Fill Snare", "Tight Hat", "Half Hat", "Motown Tambourine", "Hand Claps", "Conga Open", "Conga Low", "Conga Slap", "Conga Heel", "Rack Tom", "Floor Tom", "Studio Crash", "Ride Cymbal", "Finger Snaps", "Timpani" }, .5f, .5f, .35f },
         { "Triumph", "Can You Feel It", { "Disco Kick", "JR Snare", "Tight Hat", "Disco Open Hat", "Hand Claps", "Timpani", "Studio Crash", "Cymbal Swell", "Rack Tom", "Floor Tom", "Stomp Board", "Motown Tambourine", "Conga Open", "Conga Low", "Triangle", "Thunder" }, .6f, .45f, .15f },
         { "Paulinho's Table", "Every percussion toy at once", { "Conga Open", "Conga Low", "Conga Slap", "Conga Heel", "Timbale Hi", "Timbale Lo", "Agogo Hi", "Agogo Lo", "Cuica High", "Cuica Low", "Berimbau", "Berimbau Buzz", "Cabasa", "Shaker", "Wood Block Hi", "Soda Bottle Mid" }, .4f, .3f, .08f },
+        { "Minneapolis", "The other genius: machine tuned way down", { "Purple Kick", "Purple Snare", "Computer Hat", "Computer Open Hat", "Purple Clap", "Purple Knock", "Computer Tom Hi", "Computer Tom Lo", "Computer Conga Hi", "Computer Conga Lo", "Computer Tambourine", "Computer Cabasa", "Eight-O Cowbell", "Finger Snaps", "Studio Crash", "Eight-O Boom" }, .3f, .45f, .35f },
         { "Drum Computer", "The whole early-80s machine", { "Computer Kick", "Computer Snare", "Computer Hat", "Computer Open Hat", "Computer Clap", "Computer Rim", "Computer Tom Hi", "Computer Tom Lo", "Computer Conga Hi", "Computer Conga Lo", "Computer Cabasa", "Computer Tambourine", "Thriller Cowbell", "Eight-O Clap", "Eight-O Boom", "Eight-O Cowbell" }, .2f, .4f, .3f } };
     return all;
 }
@@ -119,7 +124,7 @@ struct Pad { int sound = 0; float tune = 0, decay = 1, tone = 0, level = 1, pan 
 class Drums {
 public:
     static constexpr int voicesMax = 28, chunk = 16, firstNote = 36;
-    std::array<Pad, 16> pads; float room = .35f, punch = .35f, grit = .1f, size = .7f;
+    std::array<Pad, 16> pads; float wet = 1, room = .35f, punch = .35f, grit = .1f, size = .7f;
     void prepare(double rate) { sr = float(rate); over = sr < 80000 ? 2 : 1; osr = sr * float(over); for (auto& v : voices) v = V {}; fill = chunk; down[0] = down[1] = Half {}; plate.prepare(sr); env = 0; for (auto& x : dc) x = 0; for (auto& x : lit) x = 0; }
     void allOff() { for (auto& v : voices) if (v.on) v.cut = 1; }
     bool silent() const { for (auto& v : voices) if (v.on) return false; return true; }
@@ -143,7 +148,7 @@ public:
         for (int i = 0; i < n; ++i) {
             if (fill >= chunk) { block(); fill = 0; }
             float l, r, s; if (over == 2) { l = down[0].run(mix[0][fill], mix[0][fill + 1]); r = down[1].run(mix[1][fill], mix[1][fill + 1]); s = (mix[2][fill] + mix[2][fill + 1]) * .5f; fill += 2; } else { l = mix[0][fill]; r = mix[1][fill]; s = mix[2][fill]; ++fill; }
-            float a, b; plate.run(s, .25f + size * 1.3f, .7f, 9, a, b); const float w = room * 1.5f; l += a * w; r += b * w;
+            float a, b; plate.run(s, .25f + size * 1.3f, .7f, 9, a, b); const float w = room * wet * 1.1f; l += a * w; r += b * w;
             const float pk = std::max(std::abs(l), std::abs(r)); env += (pk - env) * (pk > env ? .0035f : .00018f); const float over_ = std::max(1.0f, env * 2.6f), g = std::pow(over_, -.62f * punch) * (1 + punch * .55f); l *= g; r *= g;
             L[i] = block_(0, l); R[i] = block_(1, r);
         }

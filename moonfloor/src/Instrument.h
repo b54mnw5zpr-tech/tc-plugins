@@ -3,7 +3,7 @@
 #include "Dsp.h"
 #include <string>
 namespace moon {
-enum Kind { Circuit, Fm, Struck, String };                    // synth circuit, FM, things you hit, things you pluck
+enum Kind { Circuit, Fm, Struck, Plucked };                    // synth circuit, FM, things you hit, things you pluck
 enum Wave { Saw, Pulse, Tri, Sine };
 enum Filter { Low24, Low12, Band12, High12 };
 enum Body { NoBody, Fiddle, Cello, Trumpet, Bone, Horn, Sax, BigSax, Wood, Ooh, Aah, Ehh, Speaker, Pickup, Board, Tape };
@@ -14,7 +14,7 @@ struct Layer {
     // circuit
     int w1 = Saw, w2 = Saw; float semi2 = 0, cents2 = 0, mix2 = 0, sub = 0, noise = 0, pw = .5f, pwm = 0, pwmRate = .6f; bool sync = false; float cross = 0;
     int filter = Low24; float cut = 2000, res = .1f, key = .5f, env = 0, fa = .002f, fd = .3f, fs = 0, fr = .3f, hp = 20;
-    float a = .003f, d = .5f, s = 1, r = .2f, vib = 0, vibRate = 5.4f, vibLate = .25f, scoop = 0, scoopTime = .05f;
+    float a = .003f, d = .5f, s = 1, r = .2f, vib = 0, vibRate = 5.4f, vibLate = .25f, vibCut = 0, scoop = 0, scoopTime = .05f;
     int players = 1; float spread = 6, wide = 0, breath = 0, breathHz = 3000, growl = 0;
     // fm
     Op op[4]; int wiring = 0; float feedback = 0;
@@ -25,7 +25,7 @@ struct Layer {
 };
 struct Instrument {
     const char* name = ""; const char* group = ""; const char* heard = ""; std::vector<Layer> layers;
-    float chorus = 0, plate = .12f, plateTime = 1.8f, echo = 0, echoTime = .25f, pan = 0, panRate = 5; bool mono = false; float glide = 0; int low = 36, high = 84;
+    float chorus = 0, plate = .12f, plateTime = 1.8f, echo = 0, echoTime = .25f, pan = 0, panRate = 5; bool mono = false; float glide = 0; int low = 36, high = 84; float trim = 1;
 };
 // Short spellings so the list of sounds reads like patch notes
 struct L : Layer {

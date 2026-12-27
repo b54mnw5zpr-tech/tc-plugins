@@ -1,7 +1,6 @@
 // Plays every sound the way a hand would and checks pitch, loudness, silence afterwards and speed
 #include "../src/Synth.h"
 #include "../src/Sounds.h"
-#include "../src/Levels.h"
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -18,12 +17,12 @@ static float loudness(Synth& s, int note, bool chord) {
     float a = 0, b = 0, best = 0; std::vector<double> q; double sum = 0; for (size_t k = 0; k < l.size(); ++k) { a += (l[k] - a) * .02f; b += (r[k] - b) * .02f; const double x = l[k] - .55f * a, y = r[k] - .55f * b; q.push_back(x * x + y * y); sum += q.back(); if (k >= 16000) sum -= q[k - 16000]; best = std::max(best, float(sum)); } return std::sqrt(best / 32000);
 }
 int main(int argc, char** argv) {
-    if (argc > 1 && !strcmp(argv[1], "levels")) { printf("// Made by: synth_test levels. Trims so every sound comes in equally loud\n#pragma once\nnamespace moon { inline const float levels[] { "); for (auto& i : sounds()) { Synth a, b; a.prepare(48000); a.chooseNow(i); b.prepare(48000); b.chooseNow(i); const int m = (i.low + i.high) / 2; const float x = loudness(a, m, false), y = i.mono ? x * 1.3f : loudness(b, m, true) * .85f; printf("%.3ff, ", std::clamp(.17f / std::max(x, y), .05f, 1.4f)); } printf("}; }\n"); return 0; }
+    if (argc > 1 && !strcmp(argv[1], "levels")) { printf("// Made by: synth_test levels. Trims so every sound comes in equally loud\n#pragma once\nnamespace moon { inline const float levels[] { "); for (auto i : sounds()) { i.trim = 1; Synth a, b; a.prepare(48000); a.chooseNow(i); b.prepare(48000); b.chooseNow(i); const int m = (i.low + i.high) / 2; const float x = loudness(a, m, false), y = i.mono ? x * 1.3f : loudness(b, m, true) * .85f; printf("%.3ff, ", std::clamp(.17f / std::max(x, y), .05f, 1.4f)); } printf("}; }\n"); return 0; }
     const float sr = 48000; int bad = 0; const bool all = argc > 1 && !strcmp(argv[1], "list"); Synth s; int idx = 0; float slow = 0;
     for (auto& i : sounds()) {
-        s.prepare(sr); s.chooseNow(i); const float trim = levels[idx]; const int mid = std::clamp((i.low + i.high) / 2, i.low, i.high); std::vector<float> l(size_t(sr * 9)), r(l.size());
+        s.prepare(sr); s.chooseNow(i); const float trim = 1; const int mid = std::clamp((i.low + i.high) / 2, i.low, i.high); std::vector<float> l(size_t(sr * 9)), r(l.size());
         auto t0 = std::chrono::steady_clock::now(); s.noteOn(mid, .8f); const int hold = int(sr * 1.2f); s.render(l.data(), r.data(), hold); s.noteOff(mid); s.render(l.data() + hold, r.data() + hold, int(l.size()) - hold);
-        const float sec = std::chrono::duration<float>(std::chrono::steady_clock::now() - t0).count(); (void) sec;
+        const float sec = std::chrono::duration<float>(std::chrono::steady_clock::now() - t0).count(); (void) sec; s.wet = 1;
         std::vector<float> m(l.size()); float peak = 0, tail = 0; double e = 0; bool fine = true; for (size_t k = 0; k < m.size(); ++k) { l[k] *= trim; r[k] *= trim; m[k] = l[k] + r[k]; const float a = std::max(std::abs(l[k]), std::abs(r[k])); fine &= std::isfinite(a); peak = std::max(peak, a); if (k > m.size() - 4800) tail = std::max(tail, a); if (k < size_t(sr * .5f)) e += double(a) * a; }
         // six-note chord for speed
         Synth c; c.prepare(sr); c.chooseNow(i); for (int k = 0; k < 6; ++k) c.noteOn(mid - 12 + k * 5, .8f); std::vector<float> a(24000), b(24000); t0 = std::chrono::steady_clock::now(); c.render(a.data(), b.data(), 24000); const float load = std::chrono::duration<float>(std::chrono::steady_clock::now() - t0).count() / .5f * 100; slow = std::max(slow, load);
