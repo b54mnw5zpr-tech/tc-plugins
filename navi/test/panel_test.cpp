@@ -1,4 +1,5 @@
 // The panel against every sound: untouched it changes nothing, and turned to its limits nothing breaks
+#include "fast.h"
 #include "../src/Synth.h"
 #include "../src/Panel.h"
 #include <cstdio>

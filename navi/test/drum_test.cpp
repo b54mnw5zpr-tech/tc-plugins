@@ -1,4 +1,5 @@
 // Hits every drum sound soft and hard, checks it speaks, stops, and that every kit points at real sounds
+#include "fast.h"
 #include "../src/Drums.h"
 #include <cstdio>
 #include <cstring>

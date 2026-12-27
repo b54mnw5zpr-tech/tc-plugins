@@ -63,13 +63,13 @@ public:
     void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
         juce::ScopedNoDenormals quiet; const int n = audio.getNumSamples(); keys.processNextMidiBuffer(midi, 0, n, true); push(); audio.clear(); if (audio.getNumChannels() < 2 || n == 0) return;
         auto *l = audio.getWritePointer(0), *r = audio.getWritePointer(1); int at = 0;
-        const bool d = drumSide; if (d != wasDrums) { (wasDrums ? drums.allOff() : synth.allOff()); wasDrums = d; }
-        const bool h = hold; if (h != wasHeld) { wasHeld = h; synth.pedal(foot || h); } if (panic.exchange(false)) { synth.allOff(); drums.allOff(); }
+        const bool d = drumSide; if (d != wasDrums) { if (wasDrums) drums.allOff(); else { synth.allOff(); synth.pedal(foot || hold); } wasDrums = d; }
+        const bool h = hold; if (h != wasHeld) { wasHeld = h; synth.pedal(foot || h); } const auto stop = [&] { synth.hush(); synth.pedal(foot || hold); drums.hush(); }; if (panic.exchange(false)) { foot = false; stop(); }
         for (const auto m : midi) {
             const int to = juce::jlimit(at, n, m.samplePosition); play(l + at, r + at, to - at); at = to; const auto e = m.getMessage();
             if (e.isNoteOn()) { if (d) { drums.noteOn(e.getNoteNumber(), e.getFloatVelocity()); quietDrums = 0; } else { synth.noteOn(e.getNoteNumber(), e.getFloatVelocity()); quietSynth = 0; } }
             else if (e.isNoteOff()) { if (!d) synth.noteOff(e.getNoteNumber()); }
-            else if (e.isAllNotesOff() || e.isAllSoundOff()) { synth.allOff(); drums.allOff(); }
+            else if (e.isAllSoundOff()) stop(); else if (e.isAllNotesOff()) { synth.allOff(); drums.allOff(); foot = false; synth.pedal(h); }
             else if (e.isSustainPedalOn() || e.isSustainPedalOff()) { foot = e.isSustainPedalOn(); synth.pedal(foot || h); }
             else if (e.isPitchWheel()) synth.pitchBend(float(e.getPitchWheelValue() - 8192) / 4096.0f);
             else if (e.isController() && e.getControllerNumber() == 1) synth.wheel(float(e.getControllerValue()) / 127.0f);
@@ -187,6 +187,7 @@ struct Dial final : juce::Slider {
     void mouseDrag(const juce::MouseEvent& e) override { if (spot.look != Look::slider) { Slider::mouseDrag(e); return; } const double fine = e.mods.isShiftDown() ? .2 : 1; setValue(proportionOfLengthToValue(juce::jlimit(0.0, 1.0, fromV + (fromY - e.position.y) / double(spot.y1 - spot.y0 - 20) * fine)), juce::sendNotificationSync); }
     void mouseUp(const juce::MouseEvent& e) override { if (spot.look == Look::slider) { stoppedDragging(); if (drag) drag(false); } else Slider::mouseUp(e); }
     void mouseDoubleClick(const juce::MouseEvent&) override { if (isDoubleClickReturnEnabled()) setValue(getDoubleClickReturnValue(), juce::sendNotificationSync); }
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { const auto t = juce::Time::getMillisecondCounter(); if (remember && t - lastWheel > 600) remember(); lastWheel = t; Slider::mouseWheelMove(e, w); }   // one undo per scroll
     void valueChanged() override { if (touched && isMouseOverOrDragging()) touched(); repaint(); }
     void paint(juce::Graphics& g) override {
         const float v = float(valueToProportionOfLength(getValue())); const bool hot = isMouseOverOrDragging(); if (asleep) g.setOpacity(.38f);
@@ -202,7 +203,7 @@ struct Dial final : juce::Slider {
     }
     std::function<void(bool)> drag;
 private:
-    float fromY = 0; double fromV = 0;
+    float fromY = 0; double fromV = 0; juce::uint32 lastWheel = 0;
 };
 
 class Face final : public juce::Component, private juce::Timer {

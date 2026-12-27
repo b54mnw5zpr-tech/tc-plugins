@@ -1,14 +1,14 @@
-name: Build Moonfloor for Mac
+name: Build Navi for Mac
 on:
   push:
     branches: [main]
-    paths: ['moonfloor/**', '.github/workflows/moonfloor.yml']
+    paths: ['navi/**', '.github/workflows/navi.yml']
   workflow_dispatch:
 permissions:
   contents: write
-concurrency: moonfloor
+concurrency: navi
 env:
-  P: Moonfloor
+  P: Navi
 jobs:
   mac:
     # Any of these can build the same Intel + Apple plugin; the first one done publishes, so one busy queue never holds up an update
@@ -24,12 +24,12 @@ jobs:
       - name: Test the sound engine
         run: |
           set -e
-          for t in synth drum panel; do clang++ -O2 -std=c++17 moonfloor/test/${t}_test.cpp -o /tmp/$t & done; wait
-          /tmp/synth; /tmp/drum
+          for t in synth drum panel knob; do clang++ -O2 -std=c++17 navi/test/${t}_test.cpp -o /tmp/$t & done; wait
+          for t in synth drum 'knob controls' 'knob hands' 'knob limits'; do echo "/tmp/$t"; done | xargs -P 3 -I{} sh -c '{}'
           seq 0 11 | xargs -P 3 -I{} /tmp/panel {} 12   # every sound, not a sample of them
       - name: Build
         run: |
-          cmake -S moonfloor -B build -G Xcode -DJUCE_DIR="$RUNNER_TEMP/JUCE"
+          cmake -S navi -B build -G Xcode -DJUCE_DIR="$RUNNER_TEMP/JUCE"
           cmake --build build --config Release --target ${P}_VST3 ${P}_AU -- -quiet
       - name: Check
         run: |
@@ -41,12 +41,12 @@ jobs:
           done
           mkdir -p ~/Library/Audio/Plug-Ins/Components && cp -R "AU/$P.component" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
-          auval -v aumu Moo1 Tcpl | tail -5
+          auval -v aumu Nav1 Tcpl | tail -5
           curl -fsSL -o "$RUNNER_TEMP/pv.zip" https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
           unzip -q "$RUNNER_TEMP/pv.zip" -d "$RUNNER_TEMP"
-          "$RUNNER_TEMP/pluginval.app/Contents/MacOS/pluginval" --strictness-level 8 --validate-in-process --validate "$PWD/VST3/$P.vst3" | tail -15
+          "$RUNNER_TEMP/pluginval.app/Contents/MacOS/pluginval" --strictness-level 10 --validate-in-process --validate "$PWD/VST3/$P.vst3" | tail -15
       - name: Publish to dist
-        if: hashFiles('moonfloor/release') != ''
+        if: hashFiles('navi/release') != ''
         run: |
           set -e
           A=build/${P}_artefacts/Release; T="$RUNNER_TEMP/out"; mkdir -p "$T"
@@ -54,8 +54,8 @@ jobs:
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for try in 1 2 3 4 5; do   # start from the newest every time, so two plugins finishing together never trip over each other
             git fetch -q origin main && git reset -q --hard origin/main
-            if [ "$(cat dist/.moonfloor-build 2>/dev/null)" = "$GITHUB_SHA" ]; then echo "Another Mac already published this version"; exit 0; fi
+            if [ "$(cat dist/.navi-build 2>/dev/null)" = "$GITHUB_SHA" ]; then echo "Another Mac already published this version"; exit 0; fi
             cp "$T"/*.zip dist/; for f in "$P.vst3.zip" "$P.component.zip"; do grep -qx "$f" dist/manifest.txt || echo "$f" >> dist/manifest.txt; done
-            echo "$GITHUB_SHA" > dist/.moonfloor-build; bash share/make-sums.sh
+            echo "$GITHUB_SHA" > dist/.navi-build; bash share/make-sums.sh
             git add dist && git commit -q -m "Update $P build" && git push -q origin HEAD:main && exit 0; sleep 4
           done; exit 1

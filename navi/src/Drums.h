@@ -125,8 +125,10 @@ class Drums {
 public:
     static constexpr int voicesMax = 28, chunk = 16, firstNote = 36;
     std::array<Pad, 16> pads; float wet = 1, room = .35f, punch = .35f, grit = .1f, size = .7f;
-    void prepare(double rate) { sr = float(rate); over = sr < 80000 ? 2 : 1; osr = sr * float(over); for (auto& v : voices) v = V {}; fill = chunk; down[0] = down[1] = Half {}; plate.prepare(sr); env = 0; for (auto& x : dc) x = 0; for (auto& x : lit) x = 0; }
+    void prepare(double rate) { sr = float(rate); over = sr < 80000 ? 2 : 1; osr = sr * float(over); fallClap = std::pow(.9985f, 96000 / osr); for (auto& v : voices) v = V {}; fill = chunk; down[0] = down[1] = Half {}; plate.prepare(sr); env = 0; tail = 1; hushing = false; roomNow = room * amount(); punchNow = punch; gritNow = grit; sizeNow = size; for (auto& x : dc) x = 0; for (auto& x : lit) x = 0; }
     void allOff() { for (auto& v : voices) if (v.on) v.cut = 1; }
+    float amount() const { return wet < 1 ? wet * 2.6f : 2.6f + (wet - 1) * 15; }                      // natural up to the middle, then the walls move away
+    void hush() { allOff(); hushing = true; }                                                        // the room stops too
     bool silent() const { for (auto& v : voices) if (v.on) return false; return true; }
     float glow(int pad) const { return lit[size_t(pad)]; }
     void noteOn(int note, float vel) { const int p = note - firstNote; if (p >= 0 && p < 16) strike(p, vel); }
@@ -142,24 +144,24 @@ public:
         for (int i = 0; i < h.airs; ++i) { const auto& a = h.air[i]; auto& f = v->f[i]; f.tune(std::min(a.f * std::sqrt(up) * hard * near(.05f), osr * .4f), a.q, osr); f = f; v->ad[i] = t60(a.t); v->aa[i] = 1 - fall(a.a * 1.2f, osr); v->ag[i] = a.amp * std::pow(hard, .5f); v->claps[i] = a.claps; v->next[i] = 0; }
         if (h.metal > 0) { const float R[6] = { 1, 1.342f, 1.2312f, 1.6532f, 1.9523f, 2.1523f }; for (int i = 0; i < 6; ++i) { v->md[i] = h.metalF * R[i] * up * near(.01f) / osr; v->mp[i] = rnd.unit(); } v->mhp.tune(std::min(h.metalHp * std::sqrt(hard), osr * .4f), .8f, osr); v->mbp.tune(std::min(h.metalHp * 1.35f, osr * .4f), .6f, osr); v->mdec = t60(h.metalT); v->me = h.metal; }
         if (h.throat > 0) { v->m1.tune(h.mouth1 * near(.06f), 4, osr); v->m2.tune(h.mouth2 * near(.06f), 5, osr); v->tdec = t60(h.throatT); }
-        v->up = up; v->len = len; v->bright.tune(1800, .6f, osr); v->tone = P.tone;
+        v->up = up; v->len = len; { float low = h.bodyAmp > 0 ? h.bodyF1 : 400; for (int i = 0; i < h.modes; ++i) low = std::min(low, h.mode[i].f); v->bright.tune(std::clamp(low * up * 4.5f, 180.0f, 1800.0f), .6f, osr); v->deep = low < 160; } v->tone = P.tone;   // on a kick, tone works where a kick lives
     }
     void render(float* L, float* R, int n) {   // adds nothing until a pad is hit
         for (int i = 0; i < n; ++i) {
             if (fill >= chunk) { block(); fill = 0; }
             float l, r, s; if (over == 2) { l = down[0].run(mix[0][fill], mix[0][fill + 1]); r = down[1].run(mix[1][fill], mix[1][fill + 1]); s = (mix[2][fill] + mix[2][fill + 1]) * .5f; fill += 2; } else { l = mix[0][fill]; r = mix[1][fill]; s = mix[2][fill]; ++fill; }
-            float a, b; plate.run(s, .25f + size * 1.3f, .7f, 9, a, b); const float w = room * wet * 1.1f; l += a * w; r += b * w;
-            const float pk = std::max(std::abs(l), std::abs(r)); env += (pk - env) * (pk > env ? .0035f : .00018f); const float over_ = std::max(1.0f, env * 2.6f), g = std::pow(over_, -.62f * punch) * (1 + punch * .55f); l *= g; r *= g;
+            float a, b; plate.run(s, .25f + sizeNow * 1.3f, .7f, 9, a, b); roomNow += (room * amount() - roomNow) * (120 / sr); punchNow += (punch - punchNow) * (120 / sr); if (hushing && (tail -= 100 / sr) <= 0) { tail = 1; hushing = false; plate.prepare(sr); } const float w = roomNow * tail, punch_ = punchNow; l += a * w; r += b * w;
+            const float pk = std::max(std::abs(l), std::abs(r)); env += (pk - env) * (pk > env ? .0035f : .00018f); const float over_ = std::max(1.0f, env * 2.6f), g = std::pow(over_, -.62f * punch_) * (1 + punch_ * .55f); l *= g; r *= g;
             L[i] = block_(0, l); R[i] = block_(1, r);
         }
         const float d = std::exp(-float(n) / (sr * .12f)); for (auto& x : lit) x *= d;
         if (!std::isfinite(L[n - 1] + R[n - 1])) { std::fill(L, L + n, 0.0f); std::fill(R, R + n, 0.0f); prepare(sr); }
     }
 private:
-    struct V { bool on = false; int pad = 0, group = 0, age = 0, n = 0, claps[2] {}; Hit h; float gain = 0, l = 1, r = 1, room = 0, cut = 0, fade = 1, c[12] {}, s[12] {}, x[12] {}, y[12] {}, m[12] {}, bd = 0, bodyE = 0, bf0 = 0, bf1 = 0, bp = 0, sweep = 1, sd = 0, ad[2] {}, aa[2] {}, ag[2] {}, ae[2] {}, at[2] {}, next[2] {}, md[6] {}, mp[6] {}, mdec = 0, me = 0, tp = 0, te = 0, tdec = 0, up = 1, len = 1, tone = 0, hold = 0, held = 1; Svf f[2], mhp, mbp, m1, m2, bright; };
+    struct V { bool on = false, deep = false; int pad = 0, group = 0, age = 0, n = 0, claps[2] {}; Hit h; float gain = 0, l = 1, r = 1, room = 0, cut = 0, fade = 1, c[12] {}, s[12] {}, x[12] {}, y[12] {}, m[12] {}, bd = 0, bodyE = 0, bf0 = 0, bf1 = 0, bp = 0, sweep = 1, sd = 0, ad[2] {}, aa[2] {}, ag[2] {}, ae[2] {}, at[2] {}, next[2] {}, md[6] {}, mp[6] {}, mdec = 0, me = 0, tp = 0, te = 0, tdec = 0, up = 1, len = 1, tone = 0, hold = 0, held = 1; Svf f[2], mhp, mbp, m1, m2, bright; };
     float block_(int i, float x) { const auto j = size_t(i); const float y = x - dc[j] + .9995f * dcv[j]; dc[j] = x; dcv[j] = y; return y; }
     void block() {
-        for (auto& m : mix) std::fill(std::begin(m), std::end(m), 0.0f);
+        for (auto& m : mix) std::fill(std::begin(m), std::end(m), 0.0f); { const float q = std::min(1.0f, float(chunk) / osr * 130); const auto go = [q](float& x, float to) { x = std::abs(to - x) < 1e-4f ? to : x + (to - x) * q; }; go(gritNow, grit); go(sizeNow, size); }
         for (auto& v : voices) if (v.on) {
             const Hit& h = v.h; float peak = 0; const float dt = 1 / osr, hardCut = v.cut > 0 ? fall(v.cut * .012f, osr) : 1;
             for (int s = 0; s < chunk; ++s) {
@@ -173,9 +175,10 @@ private:
                 if (h.throat > 0) { const float long_ = h.throatT * v.len, k = std::min(1.0f, t / (long_ * 1.1f)), bendy = k * k * (3 - 2 * k), f = h.throatF0 * std::pow(h.throatF1 / h.throatF0, bendy) * v.up * (1 + h.wobble * sine(t * h.wobbleHz)); const float d = f / osr; v.tp += d; if (v.tp >= 1) v.tp -= 1; const float in = std::min(1.0f, t / h.throatA); v.te = t < long_ * .8f ? in : v.te * v.tdec; const float g = saw(v.tp, d) * .5f + sine(v.tp) * .4f; y += (v.m1.runBand(g) * 1.7f + v.m2.runBand(g) * 1.3f + g * .12f) * v.te * h.throat; }
                 if (h.push > 0) y = soft(y * (1 + h.push * 4)) / (1 + h.push * 1.8f);
                 if (h.crunch > 0) { v.hold += 28000 / osr; if (v.hold >= 1) { v.hold -= 1; const float a = std::min(1.0f, std::abs(y)), mu = std::log1p(255 * a) / 5.5452f, q = std::round(mu * 127) / 127; v.held = std::copysign((std::exp(q * 5.5452f) - 1) / 255, y); } y += (v.held - y) * h.crunch; }
+                if (v.tone > 0 && v.deep) { const float q = soft(y * (1 + v.tone * 4)) / (1 + v.tone * 1.4f); y += (q - y) * v.tone; }   // a deep drum has no top to turn up, so tone gives it some, like leaning on the preamp
                 if (v.tone != 0) { v.bright.run(y); y += v.tone > 0 ? v.bright.high * v.tone * 1.2f : v.bright.high * v.tone * .85f; }
                 if (v.cut > 0) v.fade *= hardCut; y *= v.gain * v.fade; peak = std::max(peak, std::abs(y));
-                if (grit > .001f) { const float g = 1 + grit * 5; y = soft(y * g) / (1 + grit * 2.2f); }
+                if (gritNow > .0001f) { const float g = 1 + gritNow * 5; y = soft(y * g) / (1 + gritNow * 2.2f); }
                 mix[0][s] += y * v.l; mix[1][s] += y * v.r; mix[2][s] += y * v.room;
             }
             bool waiting = false; for (int i = 0; i < h.airs; ++i) waiting |= v.claps[i] > 0 || h.air[i].a > .1f;
@@ -183,6 +186,6 @@ private:
         }
         for (int s = 0; s < chunk; ++s) for (int c = 0; c < 2; ++c) mix[c][s] = soft(mix[c][s] * .8f) * 1.25f;
     }
-    float fallClap = .9985f; float sr = 48000, osr = 96000, mix[3][chunk] {}, env = 0, dc[2] {}, dcv[2] {}; int over = 2, fill = 0; Random rnd; std::array<V, voicesMax> voices; std::array<float, 16> lit {}; Half down[2]; Plate plate;
+    float fallClap = .9985f, roomNow = 0, punchNow = 0, gritNow = 0, sizeNow = .7f, tail = 1; bool hushing = false; float sr = 48000, osr = 96000, mix[3][chunk] {}, env = 0, dc[2] {}, dcv[2] {}; int over = 2, fill = 0; Random rnd; std::array<V, voicesMax> voices; std::array<float, 16> lit {}; Half down[2]; Plate plate;
 };
 }

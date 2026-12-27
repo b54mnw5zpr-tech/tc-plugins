@@ -1,4 +1,5 @@
 // Plays every sound the way a hand would and checks pitch, loudness, silence afterwards and speed
+#include "fast.h"
 #include "../src/Synth.h"
 #include "../src/Sounds.h"
 #include <chrono>
