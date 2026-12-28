@@ -3,3 +3,5 @@ Umbra.vst3.zip
 Umbra.component.zip
 Navi.vst3.zip
 Navi.component.zip
+Daxter.vst3.zip
+Daxter.component.zip
