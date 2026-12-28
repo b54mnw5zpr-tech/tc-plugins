@@ -1,0 +1,146 @@
+# Navi as a real piece of gear in burl wood, seen at an angle: console.py synth|drums scale samples out-folder [half] [only=base ...]
+# Two flat pieces meet at a hinge: a sloped control panel and a key deck. Both use the positions in layout.py
+import bpy,sys,math,os,random
+from mathutils import Vector,Matrix
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));from layout import *
+L=dict(tilt=52,paint='#5a2aa0',pm=(.36,.55),deck='#4c2089',wood=('#3a1a0d','#87482a'),knob='#0e0c12',cap='#c9c8d2',mark='#17151c',ink='#efe9dc',glow='#ffab3d',crt='#ffb14a',lit='#f0a040',btn='#a39d98',key='#ece6da',sharp='#0c0a0d',room='#c9bfae',core='tangle',cam=(15,33,16.8),grain=0)
+face,scale,samples,out=sys.argv[1],float(sys.argv[2]),int(sys.argv[3]),sys.argv[4];name='navi';random.seed(7);NAVI=PLUG=True;PADS=[];BTNS=[];KEYSW=[];KEYSB=[];CAPS=[];ORB=[];LAMPS=[];GLOWS=[];FACE_=SYN if face=='synth' else DRM
+#
+bpy.ops.wm.read_factory_settings(use_empty=True);sc=bpy.context.scene;sc.render.engine='CYCLES';sc.cycles.device='CPU';sc.cycles.samples=samples;sc.cycles.use_denoising=True;sc.cycles.max_bounces=6;sc.cycles.transparent_max_bounces=10;sc.cycles.caustics_reflective=False;sc.cycles.caustics_refractive=False
+sc.render.resolution_x=int(1600*scale);sc.render.resolution_y=int(1060*scale);sc.view_settings.view_transform='AgX';sc.view_settings.look='AgX - Medium High Contrast'
+P=100;HY=486;X=lambda x:(x-W/2)/P;Y=lambda y:(HY-y)/P
+def rgb(h):h=h.lstrip('#');return tuple(((int(h[i:i+2],16)/255)**2.2) for i in(0,2,4))+(1,)
+def mat(n,c,rough=.4,metal=0,coat=0,emit=0,grain=0):
+    m=bpy.data.materials.new(n);m.use_nodes=True;t=m.node_tree;b=t.nodes['Principled BSDF'];b.inputs['Base Color'].default_value=rgb(c);b.inputs['Roughness'].default_value=rough;b.inputs['Metallic'].default_value=metal;b.inputs['Coat Weight'].default_value=coat;b.inputs['Coat Roughness'].default_value=.06
+    if emit:b.inputs['Emission Color'].default_value=rgb(c);b.inputs['Emission Strength'].default_value=emit
+    if grain:
+        co=t.nodes.new('ShaderNodeTexCoord');mp=t.nodes.new('ShaderNodeMapping');mp.inputs['Scale'].default_value=(.8,14,14);n=t.nodes.new('ShaderNodeTexNoise');n.inputs['Scale'].default_value=2.2;n.inputs['Detail'].default_value=8;n.inputs['Distortion'].default_value=.4;bp=t.nodes.new('ShaderNodeBump');bp.inputs['Strength'].default_value=.22;bp.inputs['Distance'].default_value=.02;k=t.links.new;k(co.outputs['Object'],mp.inputs[0]);k(mp.outputs[0],n.inputs['Vector']);k(n.outputs[0],bp.inputs['Height']);k(bp.outputs[0],b.inputs['Normal'])
+    return m
+def wood(a,c,axis):
+    m=bpy.data.materials.new('wood');m.use_nodes=True;t=m.node_tree;b=t.nodes['Principled BSDF'];co=t.nodes.new('ShaderNodeTexCoord');mp=t.nodes.new('ShaderNodeMapping');s=[9,9,9];s[axis]=.45;mp.inputs['Scale'].default_value=s;n=t.nodes.new('ShaderNodeTexNoise');n.inputs['Scale'].default_value=1.7;n.inputs['Detail'].default_value=10;n.inputs['Roughness'].default_value=.62;n.inputs['Distortion'].default_value=.9;r=t.nodes.new('ShaderNodeValToRGB');r.color_ramp.elements[0].position=.32;r.color_ramp.elements[1].position=.68;r.color_ramp.elements[0].color=rgb(a);r.color_ramp.elements[1].color=rgb(c);bp=t.nodes.new('ShaderNodeBump');bp.inputs['Strength'].default_value=.12;bp.inputs['Distance'].default_value=.02
+    k=t.links.new;k(co.outputs['Object'],mp.inputs[0]);k(mp.outputs[0],n.inputs['Vector']);k(n.outputs[0],r.inputs[0]);k(r.outputs[0],b.inputs['Base Color']);k(n.outputs[0],bp.inputs['Height']);k(bp.outputs[0],b.inputs['Normal']);b.inputs['Roughness'].default_value=.38;b.inputs['Coat Weight'].default_value=.25;b.inputs['Coat Roughness'].default_value=.25;return m
+def glass(tint):   # thin clear glass: see-through, with bright edges
+    m=bpy.data.materials.new('dome');m.use_nodes=True;t=m.node_tree;t.nodes.clear();o=t.nodes.new('ShaderNodeOutputMaterial');x=t.nodes.new('ShaderNodeMixShader');a=t.nodes.new('ShaderNodeBsdfTransparent');a.inputs[0].default_value=tint;g=t.nodes.new('ShaderNodeBsdfGlossy');g.inputs['Roughness'].default_value=.02;f=t.nodes.new('ShaderNodeFresnel');f.inputs[0].default_value=1.45;k=t.links.new;k(f.outputs[0],x.inputs[0]);k(a.outputs[0],x.inputs[1]);k(g.outputs[0],x.inputs[2]);k(x.outputs[0],o.inputs[0]);return m
+RUBBER=mat('rubber','#2b2536',.55,0,.12);PADLIT=mat('padlit','#9a7bff',.5,0,.1,emit=1.5);PAINT=mat('paint',L['paint'],L['pm'][0],L['pm'][1],grain=L['grain']);DECK=mat('deck',L['deck'],L['pm'][0],L['pm'][1],grain=L['grain'])
+KNOB=mat('knob',L['knob'],.32,0,.4);CAP=mat('cap',L['cap'],.22,1 if L['cap'][1]>'a' else .1);MARK=mat('mark',L['mark'],.4);INK=mat('ink',L['ink'],.6);DARK=mat('dark','#070708',.5);STEEL=mat('steel','#b9bcc0',.25,1);BRASS=mat('brass','#c89a52',.24,1);KEY=mat('key',L['key'],.3 if L['wood'] else .32,0 if L['wood'] else .9,.3);SHARP=mat('sharp',L['sharp'],.25,0 if L['wood'] else .6,.5);CAP_B=mat('btn',L['btn'],.4);LIT=mat('lit',L['lit'],.4,emit=2.4);CRT=mat('crt',L['crt'],.4,emit=3);TUBE=mat('tube','#050706',.06,0,1);SHELL=glass((.97,.98,1,1))
+W0=wood(*L['wood'],0) if L['wood'] else PAINT;W1=wood(*L['wood'],1) if L['wood'] else mat('end','#0f1012',.35,.3)
+def empty(rot,loc=(0,0,0),rz=0):e=bpy.data.objects.new('e',None);e.rotation_euler=(math.radians(rot),0,math.radians(rz));e.location=loc;sc.collection.objects.link(e);return e
+HOOD='hood' in L;BLUE=name in('cobalt','hoodwood','hoodmetal');SOFT=bool(L['wood']) or 'soft' in L;PANEL=empty(L['tilt'],(0,1.0,1.62) if HOOD else (0,0,0))
+if HOOD:FACE=wood(*L['face'],0) if L['face'].__class__ is tuple else mat('face',L['face'],.36,.9)
+else:FACE=PAINT
+if SOFT and HOOD:KEY=mat('key2',L['key'],.3,0,.3);SHARP=mat('sharp2',L['sharp'],.25,0,.5)
+if name=='cobalt':KEY=mat('keyw','#f1f1ee',.28,0,.5);SHARP=mat('sharpb',L['paint'],.24,.6,.5)   # white keys, and the black ones in the body's own blue
+DK=empty(3);WORLD=empty(0);cur=PANEL
+def use(f):
+    global cur;cur=f
+def link(o,m):sc.collection.objects.link(o);o.parent=cur;o.data.materials.append(m);return o
+def poly(pts,z0,z1,bev,m,res=3):
+    c=bpy.data.curves.new('s','CURVE');c.dimensions='2D';c.fill_mode='BOTH';c.extrude=max(.0004,(z1-z0)/2-bev);c.bevel_depth=bev;c.bevel_resolution=res;c.offset=-bev;s=c.splines.new('POLY');s.points.add(len(pts)-1)
+    for p,b in zip(pts,s.points):b.co=(p[0],p[1],0,1)
+    s.use_cyclic_u=True;o=bpy.data.objects.new('s',c);o.location.z=(z0+z1)/2;return link(o,m)
+shape=lambda pts,z0,z1,bev,m,res=3:poly([(X(x),Y(y)) for x,y in pts],z0,z1,bev,m,res)
+def rr(x0,y0,x1,y1,r,n=8):
+    o=[]
+    for cx,cy,s in((x1-r,y1-r,0),(x0+r,y1-r,90),(x0+r,y0+r,180),(x1-r,y0+r,270)):
+        for i in range(n+1):t=math.radians(s+90*i/n);o.append((cx+r*math.cos(t),cy+r*math.sin(t)))
+    return o
+def tubeform(cx,cy,w,h,n=4.0,k=96):   # the soft squarish outline of an old picture tube
+    return [(cx+w*math.copysign(abs(math.cos(t))**(2/n),math.cos(t)),cy+h*math.copysign(abs(math.sin(t))**(2/n),math.sin(t))) for t in(2*math.pi*i/k for i in range(k))]
+box=lambda x0,y0,x1,y1,z0,z1,r,bev,m:shape(rr(x0,y0,x1,y1,r),z0,z1,bev,m)
+cyl=lambda x,y,r,z0,z1,m,bev=.02,seg=48:shape([(x+r*math.cos(2*math.pi*i/seg),y+r*math.sin(2*math.pi*i/seg)) for i in range(seg)],z0,z1,bev,m)
+def side(pts,x0,x1,bev,m):   # a piece cut from a side view, then given thickness left to right
+    c=poly(pts,-(x1-x0)/2,(x1-x0)/2,bev,m,5);c.rotation_euler=(math.pi/2,0,math.pi/2);c.location=((x0+x1)/2,0,0);return c
+def line(pts,z,rad,m):
+    c=bpy.data.curves.new('l','CURVE');c.dimensions='3D';c.bevel_depth=rad;s=c.splines.new('POLY');s.points.add(len(pts)-1)
+    for p,b in zip(pts,s.points):b.co=(X(p[0]),Y(p[1]),z,1)
+    return link(bpy.data.objects.new('l',c),m)
+FB=bpy.data.fonts.load(os.popen("fc-match -f '%{file}' 'Nimbus Sans:bold'").read().replace('.t1','.otf'));FR=bpy.data.fonts.load(os.popen("fc-match -f '%{file}' 'Nimbus Sans'").read().replace('.t1','.otf'))
+def text(x,y,s,px,m,z=.004,al='CENTER',f=None,sp=1):
+    if PLUG:return
+    c=bpy.data.curves.new('t','FONT');c.body=s;c.font=f or FB;c.size=px/P*1.36;c.align_x=al;c.align_y='CENTER';c.space_character=sp;o=bpy.data.objects.new('t',c);o.location=(X(x),Y(y),z);return link(o,m)
+def ball(x,y,z,r,m,sub=5):
+    bpy.ops.mesh.primitive_ico_sphere_add(radius=r,subdivisions=sub,location=(X(x),Y(y),z));o=bpy.context.object;o.parent=cur;o.data.materials.append(m)
+    for f in o.data.polygons:f.use_smooth=True
+    return o
+def screw(x,y):cyl(x,y,5,-.01,.02,STEEL,.008,24);cyl(x,y,2.2,.018,.022,DARK,.001,6)
+def knob(x,y,r):
+    cyl(x,y,r+3,-.01,.03,KNOB,.012);pts=[]
+    for i in range(108):t=2*math.pi*i/108;q=r*(1-.045*(1 if (i//3)%2 else 0));pts.append((x+q*math.cos(t),y+q*math.sin(t)))
+    h=.34 if r<20 else .42;shape(pts,.02,h,.03,KNOB);cyl(x,y,r*.74,h-.03,h+.02,CAP,.012);a=math.radians(random.uniform(135,405));PLUG or shape([(x+q*math.cos(a)+s*math.sin(a),y+q*math.sin(a)-s*math.cos(a)) for q,s in((r*.25,-1.3),(r*.97,-1.3),(r*.97,1.3),(r*.25,1.3))],h+.015,h+.028,.002,MARK if L['cap'][1]<'a' or r>20 else DARK)
+def grille(cx,cy,r,s=8):
+    for i in range(-20,21):
+        for j in range(-20,21):
+            x,y=i*s+(j%2)*s/2,j*s*.87
+            if x*x+y*y<r*r:cyl(cx+x,cy+y,2.3,-.02,.003,DARK,.001,14)
+def dome(x,y,r,z=0):   # RAGE: the thing under the glass
+    R=r/P;e=r/58;cyl(x,y,r+27*e,-.02,.07,KNOB if L['wood'] else STEEL,.03,96);pts=[]
+    for i in range(288):t=2*math.pi*i/288;q=(r+21*e)*(1-.02*(1 if (i//3)%2 else 0));pts.append((x+q*math.cos(t),y+q*math.sin(t)))
+    shape(pts,.05,.24,.03,BRASS if not BLUE and not NAVI else CAP);cyl(x,y,r+4*e,.05,.262,DARK,.004,96);a=math.radians(-40);PLUG or shape([(x+q*math.cos(a)+s*math.sin(a),y+q*math.sin(a)-s*math.cos(a)) for q,s in((r+7*e,-2.4),(r+19*e,-2.4),(r+19*e,2.4),(r+7*e,2.4))],.23,.25,.002,LIT)
+    for i in range(31):q=math.radians(130+280*i/30);f=5 if i%5 else 9;line([(x+(r+32*e)*math.cos(q),y+(r+32*e)*math.sin(q)),(x+(r+(32+f)*e)*math.cos(q),y+(r+(32+f)*e)*math.sin(q))],.003,.006,INK)
+    ball(x,y,.14,R,SHELL);G=mat('core',L['glow'],.3,emit=7)
+    for w in range(3):   # one long ember, wound up on itself, all the way round so it can turn
+        c=bpy.data.curves.new('w','CURVE');c.dimensions='3D';c.bevel_depth=(.022-.004*w)*(.4+.6*e);c.bevel_resolution=4;s=c.splines.new('NURBS');n=210;s.points.add(n-1);a=[random.uniform(.8,2.6) for _ in range(6)]
+        for i,b in enumerate(s.points):
+            t=i/n*math.pi*14;v=Vector((math.sin(t*a[0]+a[1])+.6*math.sin(t*a[2]),math.sin(t*a[3]+a[4])+.6*math.cos(t*a[5]),math.cos(t*.9+w)+.4*math.sin(t*a[0]*1.3))).normalized()*R*(.42+.38*abs(math.sin(t*.37+w)));b.co=(v.x,v.y,v.z,1)
+        o=link(bpy.data.objects.new('w',c),G if w==1 else mat('wire','#b4602a',.25,1));o.location=(X(x),Y(y),.2);ORB.append(o)
+    GLOWS.extend([(G,7),(mat('seed',L['glow'],.3,emit=16),16)]);ball(x,y,.2,R*.24,GLOWS[1][0],4)
+    use_=bpy.data.lights.new('p','POINT');LAMPS.append(use_);use_.energy=(26 if 0 else 14)*e*e;use_.color=rgb(L['glow'])[:3];use_.shadow_soft_size=.06
+    for q in(.6,2.7,4.8):
+        o=bpy.data.objects.new('p',use_);o.location=(X(x)+R*.8*math.cos(q),Y(y)+R*.8*math.sin(q),.32);o.parent=cur;sc.collection.objects.link(o)
+def tube(cx,cy,w,h,n=5,words=('Outro Solo','SYNTH GOD LEADS','17 / 116')):
+    shape(tubeform(cx,cy,w+13,h+13,n),-.02,.13,.05,PAINT if L['wood'] else STEEL,5);shape(tubeform(cx,cy,w+3,h+3,n),.0,.142,.004,DARK);shape(tubeform(cx,cy,w,h,n),.05,.155,.05,TUBE,6);z=.162
+    f=w/190
+    if words:text(cx-w*.86,cy-h*.30,words[0],21*f,CRT,z,'LEFT');text(cx-w*.86,cy+h*.12,words[1],8.4*f,CRT,z,'LEFT');text(cx-w*.86,cy+h*.46,words[2],8.4*f,CRT,z,'LEFT')
+    a,b=(cx+w*.12,cx+w*.86) if words else (cx-w*.8,cx+w*.8);PLUG or line([(a+(b-a)*i/160,cy+h*.6*math.tanh(2.4*math.sin(i*.16)*math.sin(i*.021+.4)+.8*math.sin(i*.43))) for i in range(161)],z,.011,CRT)
+# ---- the control panel
+T=L['tilt'];use(PANEL);box(28,24,1252,484,-.35,0,5,.02,FACE)
+for x in(46,640,1234):
+    for y in(32,478):screw(x,y) if x!=640 or y<100 else None
+def rule(pts):line(pts,.002,.0055,INK)
+if NAVI:   # the same workshop, Navi's own controls: strings along the top, black strips, faders, and the cutoff under glass
+    tube(*GLASS,words=());BLK=mat('blk','#0b0910',.75,0,0);AMB=mat('amb','#c9832e',.35,0,.4)
+    x0,x1,cy,h=54,806,86,34;box(x0-7,cy-h-7,x1+7,cy+h+7,-.02,.08,9,.03,STEEL);box(x0,cy-h,x1,cy+h,.0,.13,5,.02,mat('fb','#1c1216',.4,0,.3))
+    for i in range(13):
+        q=x0+(x1-x0)*(1-2**(-i/12*1.6))/(1-2**-1.6);box(max(x0,q-1.6),cy-h+2,min(x1,q+1.6),cy+h-2,.12,.165,1,.01,STEEL)
+        if i in(3,5,7,9):p0=x0+(x1-x0)*(1-2**(-(i-1)/12*1.6))/(1-2**-1.6);cyl((q+p0)/2,cy,3.4,.12,.135,MARK if 0 else STEEL,.002,24)
+    for j in range(6):line([(x0-3,cy-h+9+j*(2*h-18)/5),(x1+3,cy-h+9+j*(2*h-18)/5)],.2,.0075+.0025*j,STEEL)
+    for n,row,a,b,c,l in FACE_:yy=(R1 if row<2 else R2)[0];box(a,yy,b,yy+15,-.02,.012,3,.005,BLK);text((a+b)/2,yy+7.5,n,8.2,INK,.016)
+    for p in place(FACE_):
+        x,a,b,k=p['x'],p['y0'],p['y1'],p['kind'];m=(a+b)/2;text(x,b+11,p['label'],7.2,INK)
+        if k=='slider':
+            box(x-2.4,a,x+2.4,b,-.02,.006,2,.001,DARK)
+            for i in range(11):
+                for q in(-1,1):line([(x+q*7,a+6+(b-a-12)*i/10),(x+q*(12 if i%5==0 else 10),a+6+(b-a-12)*i/10)],.002,.005,INK)
+            v=b-10;CAPS.append((box(x-10,v-6.5,x+10,v+6.5,.01,.27,2.5,.035,AMB if p['color']==RED else KNOB),box(x-9,v-.9,x+9,v+.9,.26,.276,.5,.002,INK),p))
+        elif k=='knob':
+            knob(x,m,20)
+            for i in range(11):q=math.radians(135+27*i);cyl(x+29*math.cos(q),m+29*math.sin(q),1.1,-.01,.003,INK,.001,8)
+        elif k=='big':dome(x,m,27)
+        elif k=='choice':
+            for i,o in enumerate(p['opts']):q=a+(b-a)/4*(i+.5);BTNS.append(box(x-15,q-8,x+15,q+8,-.01,.10,3,.025,CAP_B));text(x,q,o,6.4,DARK,.104)
+        else:BTNS.append(box(x-12,m-12,x+12,m+12,-.01,.10,3,.025,CAP_B))
+    if face=='drums':   # sixteen rubber pads
+        for q in pads():box(q[0]-2,q[1]-2,q[2]+2,q[3]+2,-.02,.012,11,.004,DARK);PADS.append(box(*q,.0,.15,9,.045,RUBBER))
+# ---- the key deck
+use(DK);box(28,488,1252,804,-.5,0,5,.02,DECK)
+for b0,b1 in [q[1:3] for q in BTN]:box(b0-2,493,b1+2,517,-.02,.012,4,.004,DARK);BTNS.append(box(b0,495,b1,515,0,.10,3,.025,CAP_B))
+x0,y0,x1,y1=KEYS;SH=14;box(x0-6,y0-6+SH,x1+6,812,-.4,.006,3,.003,DARK)
+for q in whites():KEYSW.append(box(q[0]+.9,q[1]+SH,q[2]-.9,808,-.25,.14 if PLUG else .05,3,.03,KEY))
+for q in blacks():KEYSB.append(box(q[0],q[1]+SH,q[2],q[3]+SH,-.1,.33 if PLUG else .23,2,.05,SHARP))
+for sx in(62,1218):
+    for i in range(3):cyl(sx,560+i*26,4,-.02,.02,STEEL,.006,20);cyl(sx,560+i*26,2.4,.0,.024,DARK,.001,16)
+for x in(46,1234):screw(x,780)
+# ---- the body
+use(WORLD);c,s=math.cos(math.radians(T)),math.sin(math.radians(T));top=lambda d,n=0:(d*c-n*s,d*s+n*c)
+if 1:
+    pr=[(-3.26,-.78),(-3.26,.10),(-.25,.32),top(.35,.34),top(4.72,.34),(top(4.72,.34)[0]+(.9 if T>30 else 2.6),top(4.72,.34)[1]),(top(4.72)[0]+(1.3 if T>30 else 2.9),-.78)];side(pr,-6.52,-6.13,.07,W1);side(pr,6.13,6.52,.07,W1);side([(-3.24,-.78),(-3.24,-.22),(-3.07,-.22),(-3.07,-.78)],-6.12,6.12,.03,W0)
+    if T>30:q=top(4.66,.10);side([(q[0]-.16,q[1]-.1),(q[0]-.02,q[1]+.22),(q[0]+1.0,q[1]+.22),(q[0]+1.0,q[1]-.1)],-6.12,6.12,.04,W0)
+fl=-.8;me=bpy.data.meshes.new('f');pts=[(-60,-40,fl),(60,-40,fl)]+[p for i in range(13) for p in((-60,11+7*math.sin(i/12*math.pi/2),fl+7-7*math.cos(i/12*math.pi/2)),(60,11+7*math.sin(i/12*math.pi/2),fl+7-7*math.cos(i/12*math.pi/2)))]+[(-60,18,60),(60,18,60)];me.from_pydata(pts,[],[(i*2,i*2+1,i*2+3,i*2+2) for i in range(len(pts)//2-1)]);[setattr(f,'use_smooth',True) for f in me.polygons];link(bpy.data.objects.new('f',me),mat('room',L['room'],.65))
+# ---- light and lens
+def area(loc,at,sx,sy,e,c=(1,1,1)):
+    l=bpy.data.lights.new('a','AREA');l.shape='RECTANGLE';l.size=sx;l.size_y=sy;l.energy=e;l.color=c;o=bpy.data.objects.new('a',l);o.location=loc;o.rotation_euler=(Vector(at)-Vector(loc)).to_track_quat('-Z','Y').to_euler();sc.collection.objects.link(o)
+dim=1.3
+area((-9,-4,9),(0,1,1),5,5,1150*dim,(1,.95,.88));area((8,3,9),(0,1,1),7,2,520*dim,(.85,.92,1));area((0,-9,5),(0,0,1),10,2,190*dim)
+w=bpy.data.worlds.new('w');sc.world=w;w.use_nodes=True;w.node_tree.nodes['Background'].inputs[0].default_value=(.3,.32,.36,1);w.node_tree.nodes['Background'].inputs[1].default_value=.35*dim
+cam=bpy.data.cameras.new('c');cam.lens=38;co=bpy.data.objects.new('c',cam);sc.collection.objects.link(co);sc.camera=co
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'layers.py')).read())

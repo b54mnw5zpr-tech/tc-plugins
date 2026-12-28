@@ -100,10 +100,11 @@ public:
     }
     void noteOff(int note) {
         for (int i = 0; i < keyCount; ++i) if (keys[i] == note) { for (; i + 1 < keyCount; ++i) keys[i] = keys[i + 1]; --keyCount; break; }
-        for (auto& v : voices) if (v.on && v.held && v.note == note) {
-            if (sound.mono && keyCount > 0) { v.note = keys[keyCount - 1]; lastNote = float(v.note); return; }
-            v.held = false; if (!sustain) release(v);
-        }
+        const auto let = [this](Voice& v) { v.held = false; if (!sustain) release(v); };
+        if (!sound.mono || keyCount == 0) { for (auto& v : voices) if (v.on && v.held && (v.note == note || (sound.mono && keyCount == 0))) let(v); return; }
+        const int last = keys[keyCount - 1]; Voice* keep = nullptr; for (int pass = 0; pass < 3 && !keep; ++pass) for (auto& v : voices) if (v.on && v.held && !v.dying && (pass == 2 || v.note == (pass ? note : last))) { keep = &v; break; }
+        for (auto& v : voices) if (v.on && v.held && &v != keep) let(v);                          // one at a time: back to the last key still down, even if a chord was held when MONO came on
+        if (keep) { keep->note = last; lastNote = float(last); }
     }
     void render(float* outL, float* outR, int n) {
         for (int i = 0; i < n; ++i) {
