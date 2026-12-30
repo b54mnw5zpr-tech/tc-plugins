@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
-concurrency: { group: daxter, cancel-in-progress: true }   # a newer version replaces one still being built
+concurrency: { group: 'daxter-${{ github.ref }}', cancel-in-progress: true }   # a newer version replaces one still being built
 env:
   P: Daxter
 jobs:

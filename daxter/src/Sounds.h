@@ -14,7 +14,7 @@ inline const std::vector<Sound>& sounds() {
         auto add = [&](const char* n, const char* h, std::vector<std::pair<int, float>> s) { v.push_back({ n, g, h, lo, hi, std::move(s) }); };
         enum { saw, pulse_, tri_, sine_, glass, voice_, metal, teeth }; enum { low24, low12, band, high_, comb, talk }; enum { tube, fuzz, fold, octave };
         // ---- BASS: the Moogs through too much of everything
-        g = "Dean Bass"; lo = 24; hi = 55;
+        g = "Houston Bass"; lo = 24; hi = 55;
         add("Houston Low", "The big slow Moog bass under the late-night records", { {w2,saw},{f2,9},{v2,.7f},{sub,.45f},{cutoff,210},{reso,.22f},{fenv,.5f},{fd,.45f},{fs,.25f},{bite,.45f},{mode,2},{glide,.07f},{dist,.18f},{dtone,.6f},{reverb,.02f} });
         add("Tour Bus 808", "An 808 pushed until the speaker folds", { {w1,sine_},{s1,.18f},{v2,0},{penv,26},{ptime,.045f},{cutoff,6000},{ad,1.9f},{as_,0},{ar,.35f},{mode,2},{glide,.06f},{dtype,tube},{dist,.62f},{dtone,.55f},{reverb,0} });
         add("Clipped 808", "Rage-era 808: more square than sine", { {w1,sine_},{s1,.35f},{v2,0},{penv,30},{ptime,.03f},{cutoff,9000},{ad,1.3f},{as_,0},{ar,.2f},{mode,1},{glide,.02f},{dtype,fuzz},{dist,.4f},{dtone,.62f},{reverb,0} });
