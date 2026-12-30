@@ -6,7 +6,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True);sc=bpy.context.scene;exec(open(
 for n in SPOT:st[n]=bring(f'{A}/{n}.blend',base(n))
 bpy.context.view_layer.update();FACE={'navi':(0,1030,86,178,40),'dax':(0,640,90,188,40),'luigi':(4,1064,294,140,42)};GLASS={}   # which flat face carries the screen, and where on it (middle, half width, half height)
 for n in SPOT:   # screens are left dark: the plugin writes the real sound names on them
-    es=sorted([o for o in st[n].children if o.type=='EMPTY'],key=lambda o:o.name);GLASS[n]=es[FACE[n][0]]
+    es=sorted([o for o in st[n].children if o.type=='EMPTY'],key=lambda o:o.name);GLASS[n]=next(o.parent for e in es for o in e.children if o.type=='CURVE' and o.data.materials and o.data.materials[0].name.startswith('crt'))   # the wave on it says which one it is
     for o in [o for e in es for o in e.children if o.type in('FONT','CURVE') and o.data.materials and o.data.materials[0].name.startswith('crt')]:
         if o.type=='CURVE' or max((o.matrix_local@Vector(c)).z for c in o.bound_box)>.14:bpy.data.objects.remove(o)
 cam=bpy.data.cameras.new('c');co=bpy.data.objects.new('c',cam);sc.collection.objects.link(co);sc.camera=co;sc.render.resolution_x,sc.render.resolution_y=PW,PH;co.matrix_world,cam.lens=eye('wide')
@@ -22,7 +22,7 @@ if who=='wide':
             if o==e:return True
             o=o.parent
     def flat(c):m=bpy.data.materials.new('f');m.use_nodes=True;t=m.node_tree;t.nodes.clear();e=t.nodes.new('ShaderNodeEmission');e.inputs[0].default_value=(c,c,c,1);t.links.new(e.outputs[0],t.nodes.new('ShaderNodeOutputMaterial').inputs[0]);return m
-    W_,B_=flat(1),flat(0);sc.render.resolution_percentage=50;sc.view_settings.view_transform='Raw';sc.view_settings.look='None';sc.cycles.use_denoising=False;sc.cycles.samples=16;sc.world.node_tree.nodes['Background'].inputs[1].default_value=0
+    W_,B_=flat(1),flat(0);sc.render.resolution_percentage=100;sc.view_settings.view_transform='Raw';sc.view_settings.look='None';sc.cycles.use_denoising=False;sc.cycles.samples=16;sc.world.node_tree.nodes['Background'].inputs[1].default_value=0
     obs=[o for o in sc.objects if hasattr(o.data,'materials')]
     for o in sc.objects:
         if o.type=='LIGHT':o.hide_render=True

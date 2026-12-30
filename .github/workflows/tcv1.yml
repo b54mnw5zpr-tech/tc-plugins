@@ -1,0 +1,74 @@
+name: Build TCV1 for Mac
+on:
+  push:
+    branches: [main]
+    paths: ['tcv1/**', '.github/workflows/tcv1.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: 'tcv1-${{ github.ref }}', cancel-in-progress: true }   # a newer version replaces one still being built
+env:
+  P: TCV1
+jobs:
+  mac:
+    # Any of these can build the same Intel + Apple plugin; the first one done publishes, so one busy queue never holds up an update
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - run: git clone -q --depth 1 --branch 8.0.10 https://github.com/juce-framework/JUCE "$RUNNER_TEMP/JUCE"
+      - name: Test Luigi's sound engine
+        run: |
+          set -e
+          for t in engine knobs random; do clang++ -O2 -std=c++17 tcv1/test/luigi_${t}.cpp -o /tmp/$t & done; wait
+          { for p in 0 1 2 3; do echo "/tmp/engine x $p 4"; done; echo '/tmp/knobs controls'; echo '/tmp/knobs hands'; for p in 0 1; do echo "/tmp/knobs limits $p 2"; echo "/tmp/random $p"; done; } | xargs -P 3 -I{} sh -c '{}'
+      - name: Build
+        run: |
+          cmake -S tcv1 -B build -G Xcode -DJUCE_DIR="$RUNNER_TEMP/JUCE" -DTCV_TEST=ON
+          cmake --build build --config Release --target ${P}_VST3 ${P}_AU tcv_room tcv_navi tcv_dax tcv_luigi -- -quiet
+      - name: Check
+        run: |
+          set -eo pipefail
+          cd build/${P}_artefacts/Release
+          for p in "VST3/$P.vst3" "AU/$P.component"; do
+            codesign --force --deep -s - "$p"; codesign --verify --deep "$p"
+            lipo -archs "$p/Contents/MacOS/$P"; otool -l "$p/Contents/MacOS/$P" | grep -A3 "LC_BUILD_VERSION\|LC_VERSION_MIN" | grep -E "minos|version" || true
+          done
+          mkdir -p ~/Library/Audio/Plug-Ins/Components && cp -R "AU/$P.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aumu Tcv1 Tcpl | tail -5
+          curl -fsSL -o "$RUNNER_TEMP/pv.zip" https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q "$RUNNER_TEMP/pv.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/pluginval.app/Contents/MacOS/pluginval" --strictness-level 10 --validate-in-process --validate "$PWD/VST3/$P.vst3" | tail -15
+      - name: Use every control by hand
+        run: |
+          set -e; mkdir -p "$RUNNER_TEMP/shots"
+          go() { n="$1"; shift; T=$(find build -name "tcv_$n" -type f -perm +111 | head -1); H="$RUNNER_TEMP/h_$n$1"; mkdir -p "$H"; HOME="$H" CFFIXED_USER_HOME="$H" "$T" "$@"; }
+          go room "$RUNNER_TEMP/shots"; go navi "$RUNNER_TEMP/shots"; go navi deep; for w in hands host life rates; do go dax $w "$RUNNER_TEMP/shots"; go luigi $w "$RUNNER_TEMP/shots"; done
+      - name: Keep a picture of how it looks on a real Mac
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: |
+          set -e; D="$RUNNER_TEMP/pics"; mkdir -p "$D"; for f in "$RUNNER_TEMP"/shots/*.png; do sips -s format jpeg -s formatOptions 85 "$f" --out "$D/$(basename "$f" .png).jpg" > /dev/null; done
+          cd "$D"; git init -q -b pictures; git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "TCV1 on ${{ matrix.os }}"; git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64)" push -q -f "https://github.com/$GITHUB_REPOSITORY" pictures
+        env: { GH_TOKEN: '${{ github.token }}' }
+      - name: Publish to dist
+        if: github.ref == 'refs/heads/main' && hashFiles('tcv1/release') != ''
+        run: |
+          set -e
+          A=build/${P}_artefacts/Release; T="$RUNNER_TEMP/out"; mkdir -p "$T"
+          ditto -c -k --keepParent "$A/VST3/$P.vst3" "$T/$P.vst3.zip"; ditto -c -k --keepParent "$A/AU/$P.component" "$T/$P.component.zip"
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for try in 1 2 3 4 5; do   # start from the newest every time, so two plugins finishing together never trip over each other
+            git fetch -q origin main && git reset -q --hard origin/main
+            if [ "$(cat dist/.tcv1-build 2>/dev/null)" = "$GITHUB_SHA" ]; then echo "Another Mac already published this version"; exit 0; fi
+            git diff --quiet "$GITHUB_SHA" origin/main -- tcv1 || { echo "A newer version is on its way"; exit 0; }
+            cp "$T"/*.zip dist/; for f in "$P.vst3.zip" "$P.component.zip"; do grep -qx "$f" dist/manifest.txt || echo "$f" >> dist/manifest.txt; done
+            echo "$GITHUB_SHA" > dist/.tcv1-build; bash share/make-sums.sh
+            git add dist && git commit -q -m "Update $P build" && git push -q origin HEAD:main && exit 0; sleep 4
+          done; exit 1
