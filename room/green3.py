@@ -120,52 +120,114 @@ def lathe(prof,m,mw,seg=72):   # prof: (along, radius)
     return link(bpy.data.objects.new('l',me),m)
 def ring(x,y,r0,r1,z0,z1,m):   # turned ring standing on the panel
     c=Matrix.Translation(Vector((X(x),Y(y),0)))@Matrix.Rotation(-math.pi/2,4,'Y');b=.03;return lathe([(z0,r1),(z1-b,r1),(z1-b*.3,r1-b*.3),(z1,r1-b),(z1,r0+b),(z1-b*.3,r0+b*.3),(z1-b,r0),(z0,r0)],m,c)
-# --- tier one: a low shelf with nine drawbars and five section tabs
-SH_A=22;T1=1.78;use(PANEL);box(28,486-T1*100,1252,486,-.3,0,3,.015,PAINT)
-line([(60,480),(1220,480)],.004,.012,BRASS)
-WAL=wood('#3a1f10','#84502c',0)
-box(64,318,560,474,-.02,.05,8,.02,WAL);random.seed(11)
-cols=[mat('d1','#5a2c1a',.3,0,.5)]*2+[CRM]*2+[mat('d2','#141112',.3,0,.5),CRM,mat('d3','#141112',.3,0,.5),mat('d4','#141112',.3,0,.5),CRM]
-for i,(lab,p) in enumerate(zip("16 5 8 4 2 2 1 1 1".split(),(.95,.8,1.0,.55,.3,.62,.2,.35,.7))):
-    x=96+i*54;top_=336;box(x-13,top_-4,x+13,466,.03,.058,4,.004,DARK);yb=top_+18+p*76
-    box(x-7,top_-6,x+7,yb,.07,.12,2,.012,STEEL)
-    for q in range(1,9):
-        if top_+q*11<yb-8:box(x-5,top_+q*11-.6,x+5,top_+q*11+.6,.115,.123,.3,.001,DARK)
-    box(x-19,yb-3,x+19,yb+25,.04,.32,8,.07,cols[i])
-for i,n in enumerate(('KEYS','SYNTHS','BASS','STRINGS','')):
-    a=604+i*122;box(a-3,350,a+113,446,-.02,.04,9,.01,DARK);o=box(a,353,a+110,443,.0,.17 if i else .10,8,.045,mat('lit2','#ffcf86',.35,0,.3,emit=.55) if i==0 else CRM)
-    text(a+55,398,n,13,MARK if 0 else DARK,.176 if i else .106,sp=1.05)
-    if i==4:text(a+55,398,'?',20,mat('q','#b9a27a',.5),.176)
-# --- tier two: the face
-q0=(T1*math.cos(math.radians(SH_A)),T1*math.sin(math.radians(SH_A)));FT=66;H2=3.15;FACE2=empty(FT,(0,q0[0]+.02,q0[1]-.01));use(FACE2);yt=486-H2*100
+# --- the shelf: drawbars and section tabs
+PAINT=mat('powder','#2c5a42',.5,0,.08);DECK=PAINT;SH_A=22;T1=1.62;WAL=wood('#4a2814','#a0683a',0);WALZ=wood('#4a2814','#a0683a',1);BLK=mat('blk','#121314',.34,0,.3);ORG=mat('org','#d9641f',.34,0,.4);MUS=mat('mus','#d9a035',.34,0,.4);ALU=mat('alu','#c9c9c6',.28,1);PT=mat('pt','#f3efe2',.5)
+AMB=mat('amb','#ffb14a',.4,emit=3);LG=mat('lg','#7dff9a',.4,emit=2.4);LRD=mat('lrd','#ff5638',.4,emit=2.6);LW=mat('lw','#fff0cf',.4,emit=2);OFFL=mat('offl','#2c2a24',.4)
+use(PANEL);box(28,486-T1*100,1252,486,-.3,0,3,.015,PAINT);random.seed(11)
+box(52,336,520,476,-.02,.04,6,.015,WAL)
+cols=[ORG]*2+[CRM]*2+[BLK,CRM,BLK,BLK,CRM]
+for i,p in enumerate((.95,.8,1.0,.55,.3,.62,.2,.35,.7)):
+    x=84+i*50.5;t_=350;box(x-12,t_-4,x+12,468,.03,.05,4,.004,DARK);yb=t_+14+p*66;box(x-6,t_-6,x+6,yb,.06,.11,2,.012,ALU)
+    for q in range(1,8):
+        if t_+q*11<yb-6:box(x-4,t_+q*11-.6,x+4,t_+q*11+.6,.105,.113,.3,.001,DARK)
+    box(x-17,yb-3,x+17,yb+23,.04,.30,7,.07,cols[i])
+def k2(x,y,r,lab=None,body=None,cap=None,n=9):
+    body=body or BLK;pts=[]
+    cyl(x,y,r+2.5,-.01,.022,BLK,.008,48)
+    for i in range(120):t=2*math.pi*i/120;q=r*(1 if (i//4)%2 else .955);pts.append((x+q*math.cos(t),y+q*math.sin(t)))
+    h=.30 if r<22 else .36;shape(pts,.02,h,.035,body);cyl(x,y,r*.74,h-.02,h+.025,cap or ALU,.014,48);a=math.radians(random.uniform(165,375));m=PT if body is not CRM else mat('kp','#22402f',.4)
+    shape([(x+u*math.cos(a)+v*math.sin(a),y+u*math.sin(a)-v*math.cos(a)) for u,v in((r*.30,-1.4),(r*.98,-1.4),(r*.98,1.4),(r*.30,1.4))],h+.018,h+.034,.002,m if cap else DARK)
+    for i in range(n):t=math.radians(135+270*i/(n-1));cyl(x+(r+8)*math.cos(t),y+(r+8)*math.sin(t),1.1,-.01,.003,INK,.0008,8)
+    if lab:text(x,y+r+19,lab,7.6,INK)
+def led(x,y,m,r=3.4):cyl(x,y,r+1.8,-.01,.02,DARK,.004,24);cyl(x,y,r,.0,.045,m,.015,24)
+def toggle(x,y,up,lab=None):
+    cyl(x,y,8,-.01,.04,ALU,.01,6);cyl(x,y,5,.03,.07,DARK,.004,24);c=bpy.data.curves.new('tg','CURVE');c.dimensions='3D';c.bevel_depth=.032;c.bevel_resolution=5;c.use_fill_caps=True;s=c.splines.new('POLY');s.points.add(1);s.points[0].co=(X(x),Y(y),.03,1);s.points[1].co=(X(x),Y(y)+(.13 if up else -.13),.34,1);link(bpy.data.objects.new('tg',c),ALU);ball(x,y+(-13 if up else 13),.35,.043,ALU,3)
+    if lab:text(x,y+28,lab,7.2,INK)
+def slider(x,y0_,y1_,p,lab,c):
+    box(x-3,y0_,x+3,y1_,-.02,.006,2,.002,DARK)
+    for i in range(6):yy=y0_+(y1_-y0_)*i/5;box(x-13,yy-.5,x-7,yy+.5,-.01,.003,.2,.0006,INK);box(x+7,yy-.5,x+13,yy+.5,-.01,.003,.2,.0006,INK)
+    yy=y1_-(y1_-y0_)*p;box(x-9,yy-6,x+9,yy+6,.02,.20,2.5,.03,c);box(x-9,yy-1,x+9,yy+1,.196,.206,.4,.001,PT);text(x,y1_+14,lab,7.6,INK)
+def head(x0,x1,y,s):text(x0,y,s,9.4,INK,al='LEFT',sp=1.12);line([(x0+len(s)*8.4+12,y),(x1,y)],.003,.005,INK)
+for i,n in enumerate(('KEYS','SYNTHS','BASS','STRINGS','CHURCH')):
+    a=560+i*133;box(a-3,372,a+122,452,-.02,.035,8,.01,DARK);box(a,375,a+119,449,0,.10 if i==0 else .17,8,.045,mat('lit2','#ffcf86',.35,0,.3,emit=.6) if i==0 else (ORG if i==4 else CRM));text(a+59,412,n,11.5,DARK,.106 if i==0 else .176,sp=1.05);led(a+59,355,AMB if i==0 else OFFL,2.8)
+# --- the face: three framed panels
+q0=(T1*math.cos(math.radians(SH_A)),T1*math.sin(math.radians(SH_A)));FT=68;H2=3.05;FACE2=empty(FT,(0,q0[0]+.02,q0[1]-.01));use(FACE2);yt=486-H2*100
 box(28,yt,1252,486,-.3,0,3,.015,PAINT)
-# the horn, turning behind glass
-hx,hy,R=236,yt+150,1.18
-ring(hx,hy,R,R+.17,-.1,.2,BRASS);ring(hx,hy,R+.17,R+.24,-.1,.07,DARK)
-cyl(hx,hy,R*100,-.01,.004,mat('cloth','#20140c',.95),.001,96)
-for i in range(-11,12):   # louvres
-    yy=i*.1;ww=math.sqrt(max(0,R*R-yy*yy))-.01
-    if abs(i)%2==0:box(hx-ww*100,hy+yy*100-1.8,hx+ww*100,hy+yy*100+1.8,.004,.05,1,.008,mat('lv','#5a3319',.5))
-HM=mat('horn','#c79a5a',.28,.85,.3);HB=mat('hornin','#26150c',.6)
-for sg in(1,-1):
-    mw=Matrix.Translation(Vector((X(hx),Y(hy),.42)))@Matrix.Rotation(math.radians(24),4,'Z')@Matrix.Rotation(math.radians(-14*sg),4,'Y')@(Matrix.Identity(4) if sg>0 else Matrix.Rotation(math.pi,4,'Z'))
-    pr=[(.05+.95*t,.075+.05*t+.30*t**4) for t in(i/24 for i in range(25))];lathe(pr+[(1.0,pr[-1][1]-.025)]+[(a,r-.025) for a,r in pr[::-1][1:14]]+[(.45,.0)],HM,mw);lathe([(.62,0),(.62,.16)],HB,mw)
-cyl(hx,hy,17,.05,.62,HM,.05);cyl(hx,hy,7,.6,.68,BRASS,.02)
-G=bpy.data.lights.new('hg','POINT');G.energy=34;G.color=rgb('#ffa64a')[:3];G.shadow_soft_size=.12
-for a,b in((0,.85),(-.8,-.5),(.8,-.5)):o=bpy.data.objects.new('hg',G);o.location=(X(hx)+a,Y(hy)+b,.25);o.parent=cur;sc.collection.objects.link(o)
-# the sound window
-STEEL_=STEEL;PAINT_=PAINT;PAINT=BRASS;tube(640,yt+98,208,56,4,words=('Sunday Rhodes','KEYS','1 / 100'));PAINT=PAINT_
-text(640,yt+190,'N U M B E R   T H R E E',12,INK,.006,sp=1.1)
-# eight big plain knobs
-def bake(x,y,r,lab):
-    cyl(x,y,r+7,-.01,.025,BRASS,.01,64);pts=[]
-    for i in range(144):t=2*math.pi*i/144;pts.append((x+(r+(1.4 if (i//6)%2 else -1.2))*math.cos(t),y+(r+(1.4 if (i//6)%2 else -1.2))*math.sin(t)))
-    shape(pts,.02,.30,.06,CRM);cyl(x,y,r*.70,.28,.40,CRM,.05,64);a=math.radians(random.uniform(170,370));shape([(x+u*math.cos(a)+v*math.sin(a),y+u*math.sin(a)-v*math.cos(a)) for u,v in((r*.08,-1.7),(r*.66,-1.7),(r*.66,1.7),(r*.08,1.7))],.395,.408,.002,mat('ptr','#1f5a3c',.4))
-    for i in range(11):t=math.radians(135+27*i);cyl(x+(r+15)*math.cos(t),y+(r+15)*math.sin(t),1.5,-.01,.004,INK,.001,10)
-    text(x,y+r+27,lab,9.6,INK)
-for i,n in enumerate(('TONE','DRIVE','SWAY','PHASE','CHORUS','TAPE','SWELL','ROOM')):bake(918+(i%4)*92,yt+76+(i//4)*142,27,n)
-# foot-tab pair under the window: slow / fast horn
-for a,n,o in((530,'SLOW',1),(645,'FAST',0)):box(a-3,yt+222,a+108,yt+264,-.02,.03,6,.008,DARK);box(a,yt+225,a+105,yt+261,0,.12,5,.03,mat('lit3','#ffcf86',.35,0,.3,emit=.5) if o else CRM);text(a+52,yt+243,n,10,DARK,.126)
+for x in(438,842):box(x-9,yt,x+9,486,-.02,.10,2,.03,WALZ)
+for x in(44,422,454,826,858,1236):
+    for y in(yt+14,470):cyl(x,y,3.6,-.01,.02,ALU,.006,20);cyl(x,y,1.7,.016,.022,DARK,.001,6)
+y1=yt+64;y2=yt+164;y3=yt+248
+head(62,410,yt+26,'KEYS')
+for i,n in enumerate(('TINE','BARK','BELL','KNOCK','DECAY')):k2(84+i*76,y1,19,n,CRM,CRM)
+head(62,232,yt+125,'PICKUP');head(258,410,yt+125,'ORGAN')
+for i,n in enumerate(('CLOSE','ANGLE','HUM')):k2(84+i*66,y2+10,16,n,CRM,CRM)
+for i,n in enumerate(('CLICK','PERC','SWELL')):k2(282+i*56,y2+10,16,n,CRM,CRM)
+for i,(n,u) in enumerate((('AMP',1),('WAH',0),('SPIN',1),('FAST',0))):toggle(92+i*58,y3+2,u,n);led(92+i*58,y3-28,AMB if u else OFFL)
+k2(368,y3,23,None,ORG,CRM);text(368,y3+40,'DRIVE',7.6,INK)
+head(472,816,yt+26,'OSCILLATORS')
+for i,n in enumerate(('WAVE 1','WAVE 2','TUNE','DETUNE','SUB','NOISE')):k2(488+i*61,y1,17,n)
+head(472,816,yt+125,'FILTER');cx_,cy_=536,y2+48;k2(cx_,cy_,42,None,BLK,None,21);text(cx_,cy_+63,'CUTOFF',8.6,INK)
+for i,n in enumerate(('RES','ENV','KEY','TOUCH')):k2(638+(i%4)*53,y2+8,16,n)
+for i,(n,c) in enumerate((('GLIDE',None),('BEND',None),('PLAYERS',MUS),('WIDTH',MUS))):k2(638+i*53,y3,16,n,c or BLK,CRM if c else None)
+head(876,1040,yt+26,'FILTER ENV');head(1064,1226,yt+26,'LOUDNESS')
+
+for i,(n,p) in enumerate(zip('ADSR',(.12,.55,.4,.62))):slider(892+i*40,yt+48,yt+136,p,n,ORG)
+for i,(n,p) in enumerate(zip('ADSR',(.08,.7,.8,.45))):slider(1076+i*44,yt+48,yt+136,p,n,CRM)
+head(876,1040,yt+176,'SWAY');head(1064,1226,yt+176,'FEEL')
+for i,n in enumerate(('RATE','PITCH','FILTER','PAN')):k2(892+i*43,y3-8,14,n)
+k2(1092,y3-4,24,None,MUS,CRM);text(1092,y3+34,'LAG',8.4,INK)
+for i,n in enumerate(('SWING','DRIFT')):k2(1158+i*52,y3-8,15,n,MUS,CRM)
+TB=(q0[0]+.02+H2*math.cos(math.radians(FT)),q0[1]+H2*math.sin(math.radians(FT)))
+# --- the pod: tape, sound window, effects
+POD=empty(80,(0,TB[0]+.42,TB[1]+.16));use(POD);PH=278;py=486-PH
+OUT=[(566,486),(566,py+70),(626,py),(1206,py),(1262,py+66),(1262,486)];INN=[(588,472),(588,py+78),(636,py+22),(1196,py+22),(1240,py+74),(1240,472)]
+shape(OUT,-1.7,-.02,.05,WAL,4);shape(INN,-.1,.012,.006,PAINT)
+def frame(o,i_,z0,z1,bev,m):
+    c=bpy.data.curves.new('fr','CURVE');c.dimensions='2D';c.fill_mode='BOTH';c.extrude=(z1-z0)/2-bev;c.bevel_depth=bev;c.bevel_resolution=3
+    for P2 in(o,i_[::-1]):
+        s=c.splines.new('POLY');s.points.add(len(P2)-1);s.use_cyclic_u=True
+        for p,b in zip(P2,s.points):b.co=(X(p[0]),Y(p[1]),0,1)
+    o_=bpy.data.objects.new('fr',c);o_.location.z=(z0+z1)/2;return link(o_,m)
+frame(OUT,INN,-.05,.17,.035,WAL)
+wx0,wx1,wy0,wy1=640,892,py+44,py+168   # the tape window
+box(wx0-7,wy0-7,wx1+7,wy1+7,-.01,.075,13,.025,ALU);box(wx0,wy0,wx1,wy1,.02,.082,8,.002,mat('well','#141210',.6))
+TAPE=mat('tape','#6b3218',.3,.1,.4);RB=mat('reel','#d8d5cc',.3,.85)
+SPIN=[]
+def reel(cx,cy,R_,pack,rot):
+    mine=[]
+    cyl(cx,cy,pack,.08,.165,TAPE,.01,80);cyl(cx,cy,13,.08,.2,RB,.01,48);cyl(cx,cy,5,.19,.25,BRASS,.02,24)
+    for k in range(3):
+        a=rot+k*2*math.pi/3;w_=.42
+        mine.append(shape([(cx+q*math.cos(a+s_*w_*(1-.35*(q/R_))),cy+q*math.sin(a+s_*w_*(1-.35*(q/R_)))) for q,s_ in((11,-1.2),(R_-5,-1),(R_-5,1),(11,1.2))],.17,.19,.004,RB))
+    SPIN.append((cx,cy,mine))
+    frame_=[(cx+R_*math.cos(t),cy+R_*math.sin(t)) for t in(2*math.pi*i/80 for i in range(80))];fi=[(cx+(R_-7)*math.cos(t),cy+(R_-7)*math.sin(t)) for t in(2*math.pi*i/80 for i in range(80))];frame(frame_,fi,.15,.195,.005,RB)
+reel(702,wy0+52,46,39,.3);reel(830,wy0+52,46,27,1.0)
+line([(680,wy0+88),(712,wy1-12),(766,wy1-18),(820,wy1-12),(850,wy0+76)],.12,.012,TAPE)
+for x in(712,820):cyl(x,wy1-13,5,.08,.18,ALU,.01,24)
+box(752,wy1-26,780,wy1-6,.08,.19,3,.02,ALU)
+STEEL_=STEEL;PAINT_=PAINT;PAINT=BLK;tube(1064,py+86,140,42,4,words=('Sunday Rhodes','KEYS','1 / 100'));PAINT=PAINT_
+for i,n in enumerate(('PHASE','CHORUS','TREM','ECHO','TIME','TAPE','SPRING','ROOM')):k2(664+i*56,py+212,16,n,ORG if i%2==0 else BLK,CRM if i%2==0 else None)
+for i in range(6):
+    for j in range(7):cyl(1132+i*13,py+186+j*9.5,2.2,-.02,.016,DARK,.001,10)
+for i,m in enumerate((LG,LG,LG,LG,LG,AMB,LRD)):box(946+i*17,py+148,958+i*17,py+156,.0,.03,1.5,.004,m if i<6 else OFFL)
+text(1130,py+153,'NUMBER THREE',8.6,INK,.016,sp=1.35)
+# --- the lava tube: warm wax drifting in a glass capsule, brass caps, wooden cradles
+use(WORLD);LZ=TB[1]+.74;LY=TB[0]+.86;LX0,LX1,LR=-5.75,-1.05,.47;IDM=Matrix.Translation(Vector((0,LY,LZ)))
+cap_=lambda x,sg:[(x,.02),(x,LR+.06),(x+sg*.05,LR+.09),(x+sg*.34,LR+.09),(x+sg*.40,LR+.05),(x+sg*.40,LR-.02)]
+lathe(cap_(LX0-.36,1),BRASS,IDM);lathe(cap_(LX1+.36,-1),BRASS,IDM);lathe([(LX0-.05,LR),(LX1+.05,LR)],SHELL,IDM,96)
+LIQ=glass((1,.72,.42,1));lathe([(LX0,LR-.035),(LX1,LR-.035)],LIQ,IDM,96)
+WAX=bpy.data.materials.new('wax');WAX.use_nodes=True;t_=WAX.node_tree;p_=t_.nodes['Principled BSDF'];p_.inputs['Base Color'].default_value=rgb('#ff5a14');p_.inputs['Roughness'].default_value=.25;fr_=t_.nodes.new('ShaderNodeLayerWeight');fr_.inputs[0].default_value=.35;rm_=t_.nodes.new('ShaderNodeValToRGB');rm_.color_ramp.elements[0].color=rgb('#ffb340');rm_.color_ramp.elements[1].color=rgb('#e02a08');t_.links.new(fr_.outputs[1],rm_.inputs[0]);t_.links.new(rm_.outputs[0],p_.inputs['Emission Color']);p_.inputs['Emission Strength'].default_value=.85
+LT=float(os.environ.get('LAVA','.12'));mb=bpy.data.metaballs.new('lava');mb.resolution=.045;mb.render_resolution=.028;mb.threshold=.5;random.seed(8);NB=11
+BL=[(random.uniform(0,6.28),random.choice((1,1,2)),(.52,.30,.44,.24,.50,.34,.27,.48,.30,.54,.36)[i],mb.elements.new()) for i in range(NB)]
+def lava(T_):   # every blob rises, cools and sinks; the whole thing loops
+    for i,(ph,n_,rr_,e) in enumerate(BL):
+        w=2*math.pi*n_*T_+ph;e.radius=rr_*(1+.06*math.sin(w+1));e.co=(LX0+.30+(LX1-LX0-.6)*(i+.5)/NB+.20*math.sin(2*math.pi*T_+ph*2),.05*math.cos(ph),(LR-.10-rr_*.52)*math.sin(w))
+lava(LT)
+o=bpy.data.objects.new('lava',mb);o.location=(0,LY,LZ);link(o,WAX)
+for x in(-5.2,-3.4,-1.6):
+    l_=bpy.data.lights.new('lv','POINT');l_.energy=22;l_.color=(1,.42,.12);l_.shadow_soft_size=.3;o=bpy.data.objects.new('lv',l_);o.location=(x,LY-.62,LZ+.25);o.visible_camera=False;o.visible_glossy=False;sc.collection.objects.link(o)
+def cradle(x):side([(LY-.62,TB[1]+.1),(LY-.55,LZ-.18)]+[(LY+(LR+.05)*math.cos(math.radians(a_)),LZ+(LR+.05)*math.sin(math.radians(a_))) for a_ in range(200,341,10)]+[(LY+.55,LZ-.18),(LY+.62,TB[1]+.1)],x-.11,x+.11,.03,WAL)
+for x in(-4.6,-2.2):cradle(x)
 # ---- the key deck
 use(DK);box(28,488,1252,804,-.5,0,5,.02,DECK)
 from layout import BTN as BT
@@ -180,19 +242,13 @@ if NAVI:use(PANEL);text(640,142,'NAVI',11,INK,sp=2.2);use(DK)
 for x in(46,1234):screw(x,780)
 
 use(WORLD)
-b1=(q0[0]+.02+H2*math.cos(math.radians(FT)),q0[1]+H2*math.sin(math.radians(FT)))
-r=.62;cx,cz=b1[0]+r*math.sin(math.radians(FT)),b1[1]-r*math.cos(math.radians(FT));roll=arc(cx,cz,r,FT+90,90,16);ztop=cz+r
-side([(b1[0]+.15,b1[1]-.55)]+roll+[(cx+1.15,ztop)]+arc(cx+1.15,ztop-.5,.5,90,0,10)+[(cx+1.65,-.7),(cx+.9,-.7)],-6.13,6.13,.02,PAINT)   # rolled top and back, like an old radio
-def cheek(x0,x1,g,m,bev):
-    P2=arc(-3.02,-.5,.26+g,180,270,6)[::-1]
-    pts=[(-3.02,-.76-g)]+arc(-3.0,-.50,.26+g,270,180,8)+arc(-2.86,.02,.34+g,180,95,10)+[(-.35,.30+g)]
-    n1=(-math.sin(math.radians(SH_A)),math.cos(math.radians(SH_A)));pts+=[(q0[0]*.1+n1[0]*(.30+g),q0[1]*.1+n1[1]*(.30+g)+.02),(q0[0]*.62+n1[0]*(.32+g),q0[1]*.62+n1[1]*(.32+g))]
-    n2=(-math.sin(math.radians(FT)),math.cos(math.radians(FT)));p=lambda t:(q0[0]+H2*t*math.cos(math.radians(FT))+n2[0]*(.24+g),q0[1]+H2*t*math.sin(math.radians(FT))+n2[1]*(.24+g))
-    pts+=[p(.28),p(.6),p(.92)]+arc(cx,cz,r+.24+g,FT+90,90,14)+[(cx+1.15,ztop+.24+g)]+arc(cx+1.15,ztop-.5,.74+g,90,0,12)+[(cx+1.89+g,-.4)]+arc(cx+1.63,-.5,.26+g,0,-90,8);side(pts,x0,x1,bev,m)
-for sg in(-1,1):
-    a,b=sorted((sg*6.13,sg*6.62));cheek(a,b,0,PAINT,.12);a,b=sorted((sg*6.20,sg*6.26));cheek(a,b,.035,BRASS,.02)
-side([(-3.25,-.72),(-3.25,-.24),(-3.06,-.24),(-3.06,-.72)],-6.12,6.12,.05,WAL)
-side([(-3.2,-.72),(-3.2,-.55),(cx+1.6,-.55),(cx+1.6,-.72)],-6.1,6.1,.03,PAINT)
+# --- the case: walnut top, back and cheeks
+side([(TB[0]-.06,TB[1]-.10),(TB[0]-.06,TB[1]+.13),(TB[0]+2.25,TB[1]+.13),(TB[0]+2.45,-.7),(TB[0]+1.9,-.7),(TB[0]+1.9,TB[1]-.10)],-6.13,6.13,.04,WAL)
+n1=(-math.sin(math.radians(SH_A)),math.cos(math.radians(SH_A)));n2=(-math.sin(math.radians(FT)),math.cos(math.radians(FT)))
+prof=[(-3.27,-.74),(-3.27,.16),(-3.12,.32),(-.22,.36),(q0[0]*.80+n1[0]*.30,q0[1]*.80+n1[1]*.30),(TB[0]+n2[0]*.26,TB[1]-.10+n2[1]*.26),(TB[0]+.06,TB[1]+.24),(TB[0]+2.28,TB[1]+.24),(TB[0]+2.5,-.74)]
+WS=wood('#4a2814','#a0683a',1)
+for sg in(-1,1):a,b=sorted((sg*6.13,sg*6.52));side(prof,a,b,.06,WS)
+side([(-3.25,-.72),(-3.25,-.24),(-3.06,-.24),(-3.06,-.72)],-6.12,6.12,.04,WAL);side([(-3.2,-.72),(-3.2,-.55),(TB[0]+2,-.55),(TB[0]+2,-.72)],-6.1,6.1,.03,PAINT)
 V=sys.argv[5];use(WORLD);BLKM=mat('stand','#1a1a1d',.34,.6,.3);RUB=mat('rub','#050505',.7)
 def bx(x0,x1,y0,y1,z0,z1,m,bev=.03):o=poly([(x0,y0),(x1,y0),(x1,y1),(x0,y1)],z0,z1,bev,m);return o
 def quad(vs,m):me=bpy.data.meshes.new('q');me.from_pydata(vs,[],[(0,1,2,3)]);link(bpy.data.objects.new('q',me),m)
@@ -219,6 +275,7 @@ def rackunit(x0,x1,y,z0,z1,kind):
         for i in range(34):plate(x0+.9+i*(x1-x0-1.8)/34,x0+.9+i*(x1-x0-1.8)/34+.13,zc-h*.3,zc+h*.3,.012,DARK)
     else:
         for i in range(24):disc(x0+.9+i*(x1-x0-1.8)/23,zc+.14,.1,.03,STEEL);disc(x0+.9+i*(x1-x0-1.8)/23,zc+.14,.055,.04,DARK);disc(x0+.9+i*(x1-x0-1.8)/23,zc-.17,.1,.03,STEEL);disc(x0+.9+i*(x1-x0-1.8)/23,zc-.17,.055,.04,DARK)
+if os.environ.get('EXPORT'):bpy.ops.wm.save_as_mainfile(filepath=os.environ['EXPORT']);sys.exit()
 exec(open('/home/user/tc-plugins/room/room2.py').read())
 # ---- light and lens
 def area(loc,at,sx,sy,e,c=(1,1,1)):
@@ -233,4 +290,14 @@ if PLUG:exec(open(os.path.join('/home/user/tc-plugins/daxter/art','layers.py')).
 cam.dof.use_dof=True;cam.dof.focus_distance=float(sys.argv[8])-.3;cam.dof.aperture_fstop=float(sys.argv[10]);sc.render.image_settings.file_format='PNG';sc.render.image_settings.color_mode='RGB';sc.render.filepath=out
 if 'TIP' in globals():
     from bpy_extras.object_utils import world_to_camera_view;bpy.context.view_layer.update();q_=world_to_camera_view(sc,co,TIP);print('TIPPX',q_.x,1-q_.y,flush=True)
+if os.environ.get('FRAMES'):   # FRAMES=n: only the part that moves, as numbered pictures in the folder `out`
+    N_=int(os.environ['FRAMES']);r_=sc.render;r_.use_border=True;r_.use_crop_to_border=True;r_.border_min_x,r_.border_max_x,r_.border_min_y,r_.border_max_y=map(float,os.environ['BORDER'].split(','))
+    part=int(os.environ.get('PART','0'));of=int(os.environ.get('OF','1'));bpy.context.view_layer.update();base={o:o.matrix_basis.copy() for _,_,m_ in SPIN for o in m_}
+    for f_ in range(part,N_,of):
+        lava(f_/N_)
+        for cx,cy,m_ in SPIN:
+            c_=Matrix.Translation(Vector((X(cx),Y(cy),0)))
+            for o in m_:o.matrix_basis=c_@Matrix.Rotation(-2*math.pi*f_/N_*(4/3),4,'Z')@c_.inverted()@base[o]
+        r_.filepath=os.path.join(out,'%04d.png'%f_);bpy.ops.render.render(write_still=True)
+    sys.exit()
 bpy.ops.render.render(write_still=True)

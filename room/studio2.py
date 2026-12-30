@@ -203,6 +203,7 @@ def rackunit(x0,x1,y,z0,z1,kind):
         for i in range(34):plate(x0+.9+i*(x1-x0-1.8)/34,x0+.9+i*(x1-x0-1.8)/34+.13,zc-h*.3,zc+h*.3,.012,DARK)
     else:
         for i in range(24):disc(x0+.9+i*(x1-x0-1.8)/23,zc+.14,.1,.03,STEEL);disc(x0+.9+i*(x1-x0-1.8)/23,zc+.14,.055,.04,DARK);disc(x0+.9+i*(x1-x0-1.8)/23,zc-.17,.1,.03,STEEL);disc(x0+.9+i*(x1-x0-1.8)/23,zc-.17,.055,.04,DARK)
+if os.environ.get('EXPORT'):bpy.ops.wm.save_as_mainfile(filepath=os.environ['EXPORT']);sys.exit()
 exec(open('/home/user/tc-plugins/room/room2.py').read())
 # ---- light and lens
 def area(loc,at,sx,sy,e,c=(1,1,1)):
@@ -212,7 +213,7 @@ exec(open('/home/user/tc-plugins/room/room_light2.py').read())
 area((-9,-4,9),(0,1,1),5,5,1150*dim,(1,.95,.88));area((8,3,9),(0,1,1),7,2,520*dim,(.85,.92,1));area((0,-9,5),(0,0,1),10,2,190*dim)
 w=bpy.data.worlds.new('w');sc.world=w;w.use_nodes=True;w.node_tree.nodes['Background'].inputs[0].default_value=(.3,.32,.36,1);w.node_tree.nodes['Background'].inputs[1].default_value=.35*dim
 yaw,pit,dist=L['cam'];aim=Vector({'ember':(.05,.25,.95),'heart':(.15,1.35,1.5),'cobalt':(.0,-.1,1.1),'navi':(-.05,.1,1.0),'hoodwood':(.12,0,2.2),'hoodmetal':(.12,0,2.2)}[name]);ya,pi_=math.radians(yaw),math.radians(pit);d=Vector((math.sin(ya)*math.cos(pi_),-math.cos(ya)*math.cos(pi_),math.sin(pi_)))
-cam=bpy.data.cameras.new('c');cam.lens=38;co=bpy.data.objects.new('c',cam);aim,yaw,pit,dist=Vector((0,-.1,RZ)),float(sys.argv[6]),float(sys.argv[7]),float(sys.argv[8]);ya,pi_=math.radians(yaw),math.radians(pit);d=Vector((math.sin(ya)*math.cos(pi_),-math.cos(ya)*math.cos(pi_),math.sin(pi_)));co.location=aim+d*dist;co.rotation_euler=(-d).to_track_quat('-Z','Y').to_euler();sc.collection.objects.link(co);sc.camera=co
+cam=bpy.data.cameras.new('c');cam.lens=38;co=bpy.data.objects.new('c',cam);aim,yaw,pit,dist=Vector((float(os.environ.get('AX','0')),-.1,RZ)),float(sys.argv[6]),float(sys.argv[7]),float(sys.argv[8]);ya,pi_=math.radians(yaw),math.radians(pit);d=Vector((math.sin(ya)*math.cos(pi_),-math.cos(ya)*math.cos(pi_),math.sin(pi_)));co.location=aim+d*dist;co.rotation_euler=(-d).to_track_quat('-Z','Y').to_euler();sc.collection.objects.link(co);sc.camera=co
 if PLUG:exec(open(os.path.join('/home/user/tc-plugins/daxter/art','layers.py')).read());sys.exit()
 cam.dof.use_dof=True;cam.dof.focus_distance=float(sys.argv[8])-.3;cam.dof.aperture_fstop=float(sys.argv[10]);sc.render.image_settings.file_format='PNG';sc.render.image_settings.color_mode='RGB';sc.render.filepath=out
 if 'TIP' in globals():

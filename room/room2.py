@@ -20,7 +20,7 @@ for x in(GX0-3.2,GX0-9.5,GX0+NX*BS+3.2,GX0+NX*BS+9.5):
     bx(x-.02,x+.02,12.985,13.02,-14,40,DARK,.004)
 def glassblock():
     m=bpy.data.materials.new('gb');m.use_nodes=True;t=m.node_tree;p=t.nodes['Principled BSDF'];p.inputs['Base Color'].default_value=(.86,.95,.91,1);p.inputs['Roughness'].default_value=.04;p.inputs['Transmission Weight'].default_value=1;p.inputs['IOR'].default_value=1.38
-    co=t.nodes.new('ShaderNodeTexCoord');ns=t.nodes.new('ShaderNodeTexNoise');ns.inputs['Scale'].default_value=1.0;ns.inputs['Detail'].default_value=.6;ns.inputs['Distortion'].default_value=.4;bp=t.nodes.new('ShaderNodeBump');bp.inputs['Strength'].default_value=.55;bp.inputs['Distance'].default_value=.16;k=t.links.new;k(co.outputs['Object'],ns.inputs['Vector']);k(ns.outputs[0],bp.inputs['Height']);k(bp.outputs[0],p.inputs['Normal']);return m
+    co=t.nodes.new('ShaderNodeTexCoord');ns=t.nodes.new('ShaderNodeTexNoise');ns.inputs['Scale'].default_value=1.15;ns.inputs['Detail'].default_value=1.2;ns.inputs['Distortion'].default_value=1.1;bp=t.nodes.new('ShaderNodeBump');bp.inputs['Strength'].default_value=.9;bp.inputs['Distance'].default_value=.22;k=t.links.new;k(co.outputs['Object'],ns.inputs['Vector']);k(ns.outputs[0],bp.inputs['Height']);k(bp.outputs[0],p.inputs['Normal']);return m
 GB=glassblock();MOR=mat('mor','#a8977e',.85)
 def slab(cx,cz,w,h,y0,y1,rad,bev,m):
     pts=[];q=w/2-rad;p=h/2-rad
@@ -31,7 +31,7 @@ for i in range(NX):
 for i in range(NX+1):bx(GX0+i*BS-.10,GX0+i*BS+.10,13.08,13.7,GZ0,GZ0+NZ*BS,MOR,.005)
 for j in range(NZ+1):bx(GX0,GX0+NX*BS,13.06,13.72,GZ0+j*BS-.10,GZ0+j*BS+.10,MOR,.005)
 def outside():   # daylight and trees, seen only through the glass
-    m=bpy.data.materials.new('out');m.use_nodes=True;t=m.node_tree;t.nodes.clear();N=t.nodes.new;q=t.links.new;co=N('ShaderNodeTexCoord');n1=N('ShaderNodeTexNoise');n1.inputs['Scale'].default_value=.16;n1.inputs['Detail'].default_value=1.5;q(co.outputs['Object'],n1.inputs['Vector']);r=N('ShaderNodeValToRGB');e=r.color_ramp.elements;e[0].position=.36;e[0].color=rgb('#b08a55');e[1].position=.66;e[1].color=rgb('#ffe2ad');x=e.new(.5);x.color=rgb('#ecc88c');q(n1.outputs[0],r.inputs[0]);em=N('ShaderNodeEmission');em.inputs[1].default_value=1.35;q(r.outputs[0],em.inputs[0]);o=N('ShaderNodeOutputMaterial');q(em.outputs[0],o.inputs[0]);return m
+    m=bpy.data.materials.new('out');m.use_nodes=True;t=m.node_tree;t.nodes.clear();N=t.nodes.new;q=t.links.new;co=N('ShaderNodeTexCoord');n1=N('ShaderNodeTexNoise');n1.inputs['Scale'].default_value=.42;n1.inputs['Detail'].default_value=5;q(co.outputs['Object'],n1.inputs['Vector']);r=N('ShaderNodeValToRGB');e=r.color_ramp.elements;e[0].position=.36;e[0].color=rgb('#37502f');e[1].position=.66;e[1].color=rgb('#eef0e4');x=e.new(.5);x.color=rgb('#a9b98c');q(n1.outputs[0],r.inputs[0]);em=N('ShaderNodeEmission');em.inputs[1].default_value=1.35;q(r.outputs[0],em.inputs[0]);o=N('ShaderNodeOutputMaterial');q(em.outputs[0],o.inputs[0]);return m
 quad([(GX0-6,17,-8),(GX1+8,17,-8),(GX1+8,17,20),(GX0-6,17,20)],outside())
 def fabric():
     m=bpy.data.materials.new('fab');m.use_nodes=True;t=m.node_tree;p=t.nodes['Principled BSDF'];N=t.nodes.new;q=t.links.new;co=N('ShaderNodeTexCoord');cols=[]
