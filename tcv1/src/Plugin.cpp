@@ -136,7 +136,7 @@ private:
 struct Door final : juce::Component {
     Door() { setSize(92, 30); setMouseCursor(juce::MouseCursor::PointingHandCursor); setTitle("Back to the room"); }
     std::function<void()> open;
-    void paint(juce::Graphics& g) override { const auto r = getLocalBounds().toFloat().reduced(1); g.setColour(juce::Colour(0xff14100a).withAlpha(isMouseOver() ? .92f : .62f)); g.fillRoundedRectangle(r, 9); const auto c = juce::Colour(0xfffff3dc); g.setColour(c); juce::Path a; a.startNewSubPath(23, 9.5f); a.lineTo(16.5f, 15); a.lineTo(23, 20.5f); g.strokePath(a, juce::PathStrokeType(2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); g.setFont(type(13).withExtraKerningFactor(.12f)); g.drawText("ROOM", juce::Rectangle<float>(30, 0, 58, 30), juce::Justification::centredLeft); }
+    void paint(juce::Graphics& g) override { const auto r = getLocalBounds().toFloat().reduced(1); g.setColour(juce::Colour(0xff14100a).withAlpha(isMouseOver() ? .95f : .80f)); g.fillRoundedRectangle(r, 9); const auto c = juce::Colour(0xfffff3dc); g.setColour(c); juce::Path a; a.startNewSubPath(23, 9.5f); a.lineTo(16.5f, 15); a.lineTo(23, 20.5f); g.strokePath(a, juce::PathStrokeType(2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); g.setFont(type(13).withExtraKerningFactor(.12f)); g.drawText("ROOM", juce::Rectangle<float>(30, 0, 58, 30), juce::Justification::centredLeft); }
     void mouseEnter(const juce::MouseEvent&) override { repaint(); } void mouseExit(const juce::MouseEvent&) override { repaint(); } void mouseUp(const juce::MouseEvent& e) override { if (open && getLocalBounds().toFloat().contains(e.position)) open(); }
 };
 

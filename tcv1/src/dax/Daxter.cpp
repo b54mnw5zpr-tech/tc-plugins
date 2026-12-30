@@ -242,7 +242,7 @@ public:
     static int switchAt(Pt q) { for (int i = 0; i < int(std::size(spots)); ++i) if ((spots[i].look == Look::window || spots[i].look == Look::toggle) && shape(spots[i]).contains(q)) return i; return -1; }
     // ---- drawing
     static juce::Path outside(const juce::Path& hole) { juce::Path all; all.setUsingNonZeroWinding(false); all.addRectangle(0.0f, 0.0f, float(panelW), float(panelH)); all.addPath(hole); return all; }
-    void lit(juce::Graphics& g, const juce::Path& where, const juce::Path* without = nullptr) const { juce::Graphics::ScopedSaveState keep(g); g.reduceClipRegion(where); if (without) g.reduceClipRegion(outside(*without)); g.drawImage(art[aLit], getLocalBounds().toFloat()); }
+    void lit(juce::Graphics& g, const juce::Path& where, const juce::Path* without = nullptr) const { juce::Graphics::ScopedSaveState keep(g); g.reduceClipRegion(where); if (without) g.reduceClipRegion(outside(*without)); g.setOpacity(1); g.drawImage(art[aLit], getLocalBounds().toFloat()); }
     void paint(juce::Graphics& g) override {
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.drawImage(art[aBase], getLocalBounds().toFloat()); const auto clip = g.getClipBounds().toFloat();
         const juce::Rectangle<float> spill { hotArea.x0, hotArea.y0, hotArea.x1 - hotArea.x0, hotArea.y1 - hotArea.y0 }; if (glowStep > 0 && spill.intersects(clip)) { juce::Graphics::ScopedSaveState keep(g); g.setOpacity(float(glowStep) / glowSteps); g.drawImage(art[aHot], spill); }   // the core's light on the panel and the keys

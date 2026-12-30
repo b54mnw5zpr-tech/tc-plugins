@@ -246,7 +246,7 @@ public:
     int section() const { const String g = sounds()[size_t(p.sound.load())].group; for (int i = 0; i < int(std::size(tabs)); ++i) if (g.equalsIgnoreCase(tabs[i].text)) return i; return -1; }
     // ---- drawing
     static juce::Path outside(const juce::Path& hole) { juce::Path all; all.setUsingNonZeroWinding(false); all.addRectangle(0.0f, 0.0f, float(panelW), float(panelH)); all.addPath(hole); return all; }
-    void lit(juce::Graphics& g, const juce::Path& where, const juce::Path* without = nullptr) const { juce::Graphics::ScopedSaveState keep(g); g.reduceClipRegion(where); if (without) g.reduceClipRegion(outside(*without)); g.drawImage(art[aLit], getLocalBounds().toFloat()); }
+    void lit(juce::Graphics& g, const juce::Path& where, const juce::Path* without = nullptr) const { juce::Graphics::ScopedSaveState keep(g); g.reduceClipRegion(where); if (without) g.reduceClipRegion(outside(*without)); g.setOpacity(1); g.drawImage(art[aLit], getLocalBounds().toFloat()); }
     void paint(juce::Graphics& g) override {
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.drawImage(art[aBase], getLocalBounds().toFloat()); const auto clip = g.getClipBounds().toFloat();
         if (glowStep > 0 && rect(hotArea).intersects(clip)) { juce::Graphics::ScopedSaveState keep(g); g.setOpacity(float(glowStep) / glowSteps); g.drawImage(art[aHot], rect(hotArea)); }   // the tube's light on everything around it
