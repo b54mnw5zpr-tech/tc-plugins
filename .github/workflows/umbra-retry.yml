@@ -1,7 +1,7 @@
 name: Retry a plugin build when GitHub had no free Mac
 on:
   workflow_run:
-    workflows: [Build Umbra for Mac, Build Navi for Mac, Build Daxter for Mac]
+    workflows: [Build Umbra for Mac, Build Navi for Mac, Build Daxter for Mac, Build TCV1 for Mac]
     types: [completed]
 permissions:
   actions: write

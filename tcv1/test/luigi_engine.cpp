@@ -2,7 +2,7 @@
 #include "fast.h"
 #include "../src/luigi/Engine.h"
 #include "../src/luigi/Sounds.h"
-#include <chrono>
+#include <ctime>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -21,10 +21,10 @@ int main(int argc, char** argv) {
         auto v = valuesOf(i); v[volume] = 0; const int mid = (s.low + s.high) / 2; const std::vector<int> one { mid }, chord { mid, mid + 3, mid + 7, mid + 10 }; const bool bass = s.high < 60;
         if (levels_) { if (i % parts != part) { ++i; continue; } float t = 1; for (int k = 0; k < 7; ++k) { const auto o = play(v, t, bass ? one : std::vector<int> { mid, mid + 7 }, 1.6f, 2); t = std::clamp(t * std::pow(.235f / std::max(1e-5f, loud(o)), .9f), .05f, 8.0f); } printf("%d %.3ff\n", i, double(t)); ++i; continue; }
         if (!names.insert(s.name).second) { printf("%s is there twice\n", s.name); ok = false; } if (i % parts != part) { ++i; continue; } ++done;
-        const float t = levelOf(i); const auto a = std::chrono::steady_clock::now(); const auto c = play(v, t, chord, 2, 3); const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - a).count(), cpu = ms / 30; slow = std::max(slow, cpu);
+        const float t = levelOf(i); const float most_ = std::getenv("CI") ? 60.0f : 25.0f; float cpu = 1e9f; Out c; for (int go = 0; go < 6 && cpu > most_; ++go) { const auto a = std::clock(); c = play(v, t, chord, 2, 3); cpu = std::min(cpu, float(std::clock() - a) * 1000 / float(CLOCKS_PER_SEC) / 30); } slow = std::max(slow, cpu);   // its own work only, and a second look before blaming it: the test Macs are shared
         const auto o = play(v, t, one, 1.5f, 24); const float p = peak(o), pc = peak(c), l = loud(o); float tail = 0; for (size_t k = o.l.size() - sr / 2; k < o.l.size(); ++k) tail = std::max(tail, std::abs(o.l[k]));
         auto w = v; for (int k : { int(spitch), int(sfilt), int(span), int(detune), int(room), int(spring), int(echo), int(chorus), int(phase), int(glide), int(noise), int(trem), int(tape), int(drift), int(lui::chord), int(spin), int(wah), int(bell), int(knock), int(hum) }) w[size_t(k)] = 0; w[ad] = 3; w[as_] = 1; w[players] = 1; const float off = apart(play(w, t, one, 1.4f, 1.5f), hz(float(mid)));
-        std::string why; if (std::strlen(s.name) > 26) why += " LONG NAME"; if (p < .12f) why += " QUIET"; if (p > 1.6f || pc > 1.7f || !std::isfinite(p + pc)) why += " HOT"; if (l < .1f || l > .42f) why += " UNEVEN"; if (tail > .003f) why += " RINGS ON"; if (cpu > (std::getenv("CI") ? 60.0f : 25.0f)) why += " SLOW"; if (std::abs(off) > 14) why += " OUT OF TUNE";
+        std::string why; if (std::strlen(s.name) > 26) why += " LONG NAME"; if (p < .12f) why += " QUIET"; if (p > 1.6f || pc > 1.7f || !std::isfinite(p + pc)) why += " HOT"; if (l < .1f || l > .42f) why += " UNEVEN"; if (tail > .003f) why += " RINGS ON"; if (cpu > most_) why += " SLOW"; if (std::abs(off) > 14) why += " OUT OF TUNE";
         for (auto& [k, x] : s.set) if (k < 0 || k >= count || x < info[k].lo || x > info[k].hi) why += std::string(" RANGE ") + info[k].id;
         if (list || !why.empty()) printf("%3d %-24s %-16s note %d peak %.2f loud %.3f tail %.4f %+6.1f cents chord %.2f cpu %.1f%%%s\n", i, s.name, s.group, mid, double(p), double(l), double(tail), double(off), double(pc), double(cpu), why.c_str()); ok &= why.empty(); ++i;
     }

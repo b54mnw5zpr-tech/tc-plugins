@@ -37,6 +37,7 @@ The one line runs [this short script](get-umbra.sh). It only adds Umbra to your 
 ## Inside this project
 
 - `umbra/`: source for Umbra. GitHub builds the Mac version whenever it changes
+- `tcv1/`: source for TCV1: one studio with three synths in it, Navi, Luigi and Daxter
 - `swing-theory/`: source for the Swing Theory Max for Live device
 - `dist/`: the finished plugins
 - `install.sh`: the setup for TC's own Mac, which keeps everything in `dist/` up to date
