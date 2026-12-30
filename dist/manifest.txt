@@ -5,3 +5,5 @@ Navi.vst3.zip
 Navi.component.zip
 Daxter.vst3.zip
 Daxter.component.zip
+TCV1.vst3.zip
+TCV1.component.zip
