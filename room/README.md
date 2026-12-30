@@ -1,6 +1,6 @@
-The studio all three synths sit in: wooden rack, concrete, glass blocks, fabric panels, plants. Mock-up scenes for Blender (bpy 5.3).
+The studio all three synths sit in: endless walnut desk, console-style outboard (gear.py, our own design), black fabric panels, glass blocks, plants, and incense beside Navi. Mock-up scenes for Blender (bpy 5.3).
 
-    python studio2.py cobalt|navi 1.25 36 out.png rack <yaw> 19.5 <distance> <height> .3 d|e     (Daxter -7 16.6 1.3 d, Navi 7 16.9 1.3 e)
-    python green2.py green 1.25 36 out.png rack 0 19.5 16.8 1.45 .3 f
+    BPY=<python with bpy> bash go.sh navi|cobalt|green 1.25 36 out.png     (navi prints TIPPX, where the incense tip is)
+    python smoke.py navi.png <tipx> <tipy> out.mp4                         (10 second loop of the smoke)
 
 The scanned plants are public domain (CC0) from Poly Haven and are not kept here. Put pachira_aquatica_01 (2k glTF) in room/pl/pachira_aquatica_01/2k/.

@@ -230,4 +230,7 @@ w=bpy.data.worlds.new('w');sc.world=w;w.use_nodes=True;w.node_tree.nodes['Backgr
 yaw,pit,dist=L['cam'];aim=Vector({'green':(0,0,1),'ember':(.05,.25,.95),'heart':(.15,1.35,1.5),'cobalt':(.0,-.1,1.1),'navi':(-.05,.1,1.0),'hoodwood':(.12,0,2.2),'hoodmetal':(.12,0,2.2)}[name]);ya,pi_=math.radians(yaw),math.radians(pit);d=Vector((math.sin(ya)*math.cos(pi_),-math.cos(ya)*math.cos(pi_),math.sin(pi_)))
 cam=bpy.data.cameras.new('c');cam.lens=38;co=bpy.data.objects.new('c',cam);aim,yaw,pit,dist=Vector((0,-.1,RZ)),float(sys.argv[6]),float(sys.argv[7]),float(sys.argv[8]);ya,pi_=math.radians(yaw),math.radians(pit);d=Vector((math.sin(ya)*math.cos(pi_),-math.cos(ya)*math.cos(pi_),math.sin(pi_)));co.location=aim+d*dist;co.rotation_euler=(-d).to_track_quat('-Z','Y').to_euler();sc.collection.objects.link(co);sc.camera=co
 if PLUG:exec(open(os.path.join('/home/user/tc-plugins/daxter/art','layers.py')).read());sys.exit()
-cam.dof.use_dof=True;cam.dof.focus_distance=float(sys.argv[8])-.3;cam.dof.aperture_fstop=float(sys.argv[10]);sc.render.image_settings.file_format='PNG';sc.render.image_settings.color_mode='RGB';sc.render.filepath=out;bpy.ops.render.render(write_still=True)
+cam.dof.use_dof=True;cam.dof.focus_distance=float(sys.argv[8])-.3;cam.dof.aperture_fstop=float(sys.argv[10]);sc.render.image_settings.file_format='PNG';sc.render.image_settings.color_mode='RGB';sc.render.filepath=out
+if 'TIP' in globals():
+    from bpy_extras.object_utils import world_to_camera_view;bpy.context.view_layer.update();q_=world_to_camera_view(sc,co,TIP);print('TIPPX',q_.x,1-q_.y,flush=True)
+bpy.ops.render.render(write_still=True)
