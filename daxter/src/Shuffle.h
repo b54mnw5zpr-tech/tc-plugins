@@ -22,7 +22,7 @@ inline Values bred(Random& rng, const Values& now) {
         if (ratio) x *= std::exp2(rng.next() * .7f); else if (std::abs(x) > .02f * span) x += rng.next() * span * .09f; else if (chance(.06f)) x = info[i].lo < 0 ? rng.next() * span * .2f : rng.unit() * span * .4f; x = std::clamp(x, info[i].lo, info[i].hi);
     }
     if (v[v1] < .25f && v[v2] < .25f) v[v1] = .8f; v[aa] = std::min(v[aa], 1.2f); v[efeed] = std::min(v[efeed], .8f); v[lpitch] = std::min(v[lpitch], .3f);
-    for (int i = 0; i < count; ++i) if (isHis(i)) v[size_t(i)] = now[size_t(i)]; return v;
+    for (int i = 0; i < count; ++i) if (isHis(i)) v[size_t(i)] = now[size_t(i)]; v[rage] = info[rage].start; return v;
 }
 inline Rolled shuffled(Random& rng, const Values& now, float bpm) {
     for (int t = 0; t < 8; ++t) { const Values v = bred(rng, now); float trim = .5f, l = 0; for (int k = 0; k < 4; ++k) { l = listen(v, trim, bpm); if (!(l > .0008f)) break; if (l > .19f && l < .28f) return { v, trim }; trim = std::clamp(trim * std::pow(.235f / l, .9f), .05f, 8.0f); } if (l > .12f && l < .3f) return { v, trim }; }

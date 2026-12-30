@@ -84,7 +84,7 @@ public:
     }
     static void write(juce::XmlElement& x, const Scene& s) { x.setAttribute("made", 1); x.setAttribute("sound", sounds()[size_t(s.sound)].name); x.setAttribute("trim", double(s.trim)); for (int i = 0; i < count; ++i) x.setAttribute(info[i].id, double(s.v[size_t(i)])); }
     static bool read(const juce::XmlElement& x, Scene& s) {   // by name, so sounds can be added or reordered later
-        bool known = false; for (int i = 0; i < numSounds; ++i) if (x.getStringAttribute("sound") == sounds()[size_t(i)].name) { start(s, i); known = true; } if (!known) start(s, 0);
+        bool known = false; for (int i = 0; i < numSounds; ++i) if (const String n = x.getStringAttribute("sound"), is = sounds()[size_t(i)].name; n == is || (is == "Stuck On The Square" && n.endsWith(" To The Square"))) { start(s, i); known = true; } if (!known) start(s, 0);
         const auto num = [&x](const char* id, float lo, float hi, float& out) { if (x.hasAttribute(id)) { const float v = float(x.getDoubleAttribute(id)); if (std::isfinite(v)) out = juce::jlimit(lo, hi, v); } }; num("trim", .02f, 8, s.trim); for (int i = 0; i < count; ++i) num(info[i].id, info[i].lo, info[i].hi, s.v[size_t(i)]);
         return known;
     }

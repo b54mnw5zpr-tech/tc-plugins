@@ -36,7 +36,7 @@ inline constexpr Info info[count] = {
     { "phaser", "Phaser", 0, 1, 0, 0, percent, nullptr }, { "chorus", "Chorus", 0, 1, 0, 0, percent, nullptr }, { "echo", "Echo", 0, 1, 0, 0, percent, nullptr }, { "etime", "Echo Time", 0, 6, 3, 0, list, echoNames }, { "efeed", "Echo Repeats", 0, 1, .4f, 0, percent, nullptr }, { "reverb", "Reverb", 0, 1, .1f, 0, percent, nullptr }, { "size", "Reverb Size", .3f, 9, 2, 2.5f, seconds, nullptr }, { "bloom", "Bloom", 0, 1, 0, 0, percent, nullptr }, { "pump", "Pump", 0, 1, 0, 0, percent, nullptr },
     { "touch", "Touch", 0, 1, .5f, 0, percent, nullptr }, { "width", "Width", 0, 2, 1, 0, percent, nullptr }, { "rage", "RAGE", 0, 1, 0, 0, percent, nullptr }, { "wet", "Dry / Wet", 0, 2, 1, 0, percent, nullptr }, { "volume", "Volume", -48, 6, -6, -9, decibels, nullptr } };
 constexpr bool isSwitch(int i) { return info[i].unit == list || info[i].unit == onoff || info[i].unit == whole; }
-constexpr bool isHis(int i) { return i == wet || i == volume || i == rage || i == bendr; }   // stays where he put it when the sound changes
+constexpr bool isHis(int i) { return i == wet || i == volume || i == bendr; }   // stays where he put it when the sound changes. RAGE doesn't: he wants it back at its default on every new sound
 using Values = std::array<float, size_t(count)>;
 inline Values initial() { Values v {}; for (int i = 0; i < count; ++i) v[size_t(i)] = info[i].start; return v; }
 }
