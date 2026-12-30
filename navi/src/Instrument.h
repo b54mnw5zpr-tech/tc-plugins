@@ -7,7 +7,7 @@ enum Kind { Circuit, Fm, Struck, Plucked };                    // synth circuit,
 enum Wave { Saw, Pulse, Tri, Sine };
 enum Filter { Low24, Low12, Band12, High12 };
 enum Body { NoBody, Fiddle, Cello, Trumpet, Bone, Horn, Sax, BigSax, Wood, Ooh, Aah, Ehh, Speaker, Pickup, Board, Tape };
-enum Modes { PianoWire, Tine, Reed, Bar, Bell, Tube, Glass };
+enum Modes { PianoWire, Tine, Reed, Bar, Bell, Tube, Glass, Stage };   // Stage: a tine swinging past a real pickup, set by measuring a 1977 stage piano
 struct Op { float ratio = 1, level = 0, decay = 1, keep = 0; };
 struct Layer {
     Kind kind = Circuit; float gain = 1, semi = 0, pan = 0, late = 0, feel = .5f;               // feel: how much harder playing opens it up
@@ -43,6 +43,8 @@ struct L : Layer {
     L& air(float x, float h) { breath = x; breathHz = h; return *this; } L& rasp(float x) { growl = x; return *this; }
     L& ops(Op a_, Op b_ = {}, Op c_ = {}, Op d_ = {}, int w = 0, float fb = 0) { op[0] = a_; op[1] = b_; op[2] = c_; op[3] = d_; wiring = w; feedback = fb; return *this; }
     L& hit(int m, float ring_, float b, float spot_ = .12f, float bark_ = 0, float knock_ = 0) { modes = m; ring = ring_; bright = b; spot = spot_; bark = bark_; knock = knock_; return *this; }
+    // ring 1 = as long as the real one, tone in Hz, where the pickup sits (0 dead centre: octave and bell, 1 off to the side: round), how hard it is driven, hammer noise, chime at the front of the note
+    L& stage(float ring_, float tone, float where, float bark_ = 1, float knock_ = .05f, float chime = 1) { modes = Stage; ring = ring_; bright = tone; spot = where; bark = bark_; knock = knock_; tremble = chime; return *this; }
     L& pick(float ring_, float b, float spot_, float mute_ = 0, float snap_ = 0) { ring = ring_; bright = b; spot = spot_; mute = mute_; snap = snap_; return *this; }
     L& through(int b, float amt = 1) { body = b; bodyAmt = amt; return *this; } L& push(float d_, float cab = 0) { drive = d_; speaker = cab; return *this; } L& quack(float w) { wah = w; return *this; }
     L& at(float g, float st = 0, float p = 0) { gain = g; semi = st; pan = p; return *this; } L& touch(float f) { feel = f; return *this; } L& behind(float t) { late = t; return *this; }

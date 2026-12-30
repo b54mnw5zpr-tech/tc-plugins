@@ -137,10 +137,16 @@ private:
         if (l.kind == Plucked) pluck(p, l, f, vel, loud);
         if (l.kind == Fm) for (int i = 0; i < 4; ++i) p.el[i] = 1;
     }
+    static float pickup(float d) { return std::pow(1 + d * d, -.43f); }   // how strongly the pickup feels the tine at this distance
     void strike(Part& p, const Layer& l, float f, float vel, float loud) {
         const float bright = l.bright * std::exp2((vel - .7f) * 2.4f * l.feel * 2) ; p.n = 0; auto add = [&](float fr, float lev, float t60, float phase = 0) {
             if (fr > osr * .23f || fr > 15000 || p.n >= Part::wires) return; const auto i = size_t(p.n++); const float r = std::pow(10.0f, -3 / (std::max(t60, .01f) * osr)), w = twoPi * fr / osr;
             p.wr[i] = w; p.rr[i] = r; p.c[i] = std::cos(w) * r; p.s[i] = std::sin(w) * r; p.x[i] = std::cos(phase); p.y[i] = std::sin(phase); p.m[i] = lev; };
+        if (l.modes == Stage) {   // how far the tine swings, measured from the real thing: wide and wild down low, tiny up top, and hard playing swings it eight times as far as soft
+            const float x = 2.2f * std::exp2((59 - p.note) / 8.6f), far = x / (1 + x / 9) * std::pow(10.0f, (vel - 1) * (.25f + l.feel * 1.1f)) * std::max(.02f, l.bark), t60 = 26 * l.ring / (1 + std::pow(f / 520, 1.6f));
+            add(f, far, t60); add(f * 1.48f, far * .16f * l.tremble, .16f, .6f); add(f * 7.1f, far * (.012f + .05f * vel) * l.tremble, .1f + 90 / f * .25f, 1.1f); add(f * 20.3f, far * .008f * l.tremble, .05f);
+            p.k = l.spot; p.g = osr / (twoPi * f) * .5f * std::exp2(p.note > 57 ? (p.note - 57) / 13 : (p.note - 57) / 24); p.near = pickup(-p.k); p.knock = l.knock * loud * loud; p.ramp = 0; p.lpk = fall(.005f, osr); p.wind.tune(std::min(f * 4 + 400, 3800.0f), 1.1f, osr); p.svf[0].tune(std::clamp(l.bright * std::exp2((vel - .7f) * 1.2f * l.feel), 200.0f, osr * .4f), .72f, osr); return;
+        }
         const float base = l.ring * std::pow(261.6f / f, l.modes == PianoWire ? .62f : .42f);
         if (l.modes == PianoWire) {   // up to 20 overtones, two strings each, stretched the way stiff wire is
             const float stiff = .00022f * std::pow(f / 261.6f, 1.15f) + .00006f; const int most = 20;
@@ -253,6 +259,16 @@ private:
     }
     void struck(Part& p, const Layer& l, Bus& b, float e, float inc, float st) {
         if (std::abs(st - p.bent) > .002f || (st == 0 && p.bent != 0)) { p.bent = st; const float up_ = std::exp2(st / 12); for (int i = 0; i < p.n; ++i) { const float w = std::min(p.wr[i] * up_, 1.45f); p.c[i] = std::cos(w) * p.rr[i]; p.s[i] = std::sin(w) * p.rr[i]; } }   // wheel and glide
+        if (l.modes == Stage) {
+            const int n = p.n; const float up = 1 / (osr * .0011f);
+            for (int s = 0; s < chunk; ++s) {
+                float x = 0; for (int i = 0; i < n; ++i) { const float a = p.x[i], q = p.y[i], x2 = a * p.c[i] - q * p.s[i]; p.y[i] = a * p.s[i] + q * p.c[i]; p.x[i] = x2; x += p.y[i] * p.m[i]; }
+                p.ramp = std::min(1.0f, p.ramp + up); const float felt = pickup(x * p.ramp - p.k); float y = (felt - p.near) * p.g; p.near = felt;   // a pickup hears movement, not position
+                if (p.knock > .0001f) { y += p.wind.runBand(rnd.next()) * p.knock; p.knock *= p.lpk; }
+                p.svf[0].run(y); y = p.svf[0].low; e += inc; y *= e; b.L[s] += y * p.left; b.R[s] += y * p.right;
+            }
+            return;
+        }
         const int n = p.n; const float up = 1 / (osr * (l.modes == PianoWire ? .0012f : .0008f)); const float bark = std::min(1.0f, l.bark), dig = .25f + .55f * bark, undo = .62f / dig;
         for (int s = 0; s < chunk; ++s) {
             float y = 0; for (int i = 0; i < n; ++i) { const float a = p.x[i], q = p.y[i], x2 = a * p.c[i] - q * p.s[i]; p.y[i] = a * p.s[i] + q * p.c[i]; p.x[i] = x2; y += p.y[i] * p.m[i]; }
