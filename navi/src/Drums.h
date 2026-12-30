@@ -25,7 +25,7 @@ inline const std::vector<DrumSound>& drumSounds() {
     static const std::vector<DrumSound> all = [] {
         std::vector<DrumSound> v; const char* g = "Drum Computer"; enum { Lo, Bp, Hi }; auto add = [&](const char* n, const char* h, Hit x) { v.push_back({ n, g, h, x }); }; auto H = [] { return Hit(); };
         // the early-80s machine: short 8-bit recordings played back a little crunchy
-        add("Computer Kick", "Startin' Somethin' / Thriller drum machine", H().body(175, 54, .016f, .2f, 1.1f, .5f).hiss(Bp, 2600, .8f, .5f, .006f).ring({ { 118, .25f, .09f } }).dirt(.25f, 1).mix(1, 0, .02f));
+        add("Computer Kick", "WBSS / THR drum machine", H().body(175, 54, .016f, .2f, 1.1f, .5f).hiss(Bp, 2600, .8f, .5f, .006f).ring({ { 118, .25f, .09f } }).dirt(.25f, 1).mix(1, 0, .02f));
         add("Computer Snare", "Startin' Somethin' backbeat", H().skin(186, .5f, .11f).hiss(Bp, 3300, .55f, 1.1f, .1f).hiss(Hi, 6000, .7f, .35f, .06f).dirt(.25f, 1).mix(.95f, 0, .12f));
         add("Computer Rim", "Machine side-stick", H().ring({ { 480, .5f, .03f }, { 1720, .6f, .025f }, { 2650, .25f, .015f } }).hiss(Bp, 3500, 1, .4f, .006f).dirt(.1f, 1).mix(.8f, .1f, .12f));
         add("Computer Hat", "Machine closed hat", H().tin(.7f, 412, 7200, .035f).hiss(Hi, 8200, .8f, .7f, .03f).dirt(.05f, .8f).choke(1).mix(.6f, .15f, .02f));
@@ -33,12 +33,12 @@ inline const std::vector<DrumSound>& drumSounds() {
         add("Computer Clap", "Machine handclap", H().hiss(Bp, 1250, 1.3f, 1.8f, .075f, .0004f, 4, .0095f).dirt(.2f, 1).mix(0.96f, 0, .18f));
         add("Computer Tom Hi", "Machine tom, tuned up", H().body(265, 172, .05f, .26f, .9f).skin(172, .25f, .15f).hiss(Bp, 1800, .8f, .3f, .012f).dirt(.15f, 1).mix(.85f, .25f, .1f));
         add("Computer Tom Lo", "Machine tom, tuned down", H().body(160, 88, .06f, .36f, 1).skin(88, .25f, .2f).hiss(Bp, 1400, .8f, .3f, .014f).dirt(.15f, 1).mix(.9f, -.25f, .1f));
-        add("Computer Conga Hi", "Thriller conga loop, high", H().skin(328, .8f, .16f).hiss(Bp, 1700, 1, .4f, .009f).dirt(.12f, .9f).mix(.8f, .3f, .08f));
-        add("Computer Conga Lo", "Thriller conga loop, low", H().skin(214, .85f, .24f).hiss(Bp, 1200, 1, .35f, .011f).dirt(.12f, .9f).mix(.85f, .2f, .08f));
+        add("Computer Conga Hi", "THR conga loop, high", H().skin(328, .8f, .16f).hiss(Bp, 1700, 1, .4f, .009f).dirt(.12f, .9f).mix(.8f, .3f, .08f));
+        add("Computer Conga Lo", "THR conga loop, low", H().skin(214, .85f, .24f).hiss(Bp, 1200, 1, .35f, .011f).dirt(.12f, .9f).mix(.85f, .2f, .08f));
         add("Computer Cabasa", "Machine shaker", H().hiss(Hi, 6500, .9f, .9f, .035f, .008f).dirt(.05f, .9f).mix(.6f, -.3f, .02f));
         add("Computer Tambourine", "Machine tambourine", H().ring({ { 6200, .3f, .11f }, { 7450, .3f, .14f }, { 8900, .25f, .1f }, { 10350, .2f, .08f } }).hiss(Hi, 7500, .9f, .6f, .06f).dirt(.05f, .8f).mix(.6f, -.35f, .05f));
-        add("Thriller Cowbell", "Thriller cowbell", H().ring({ { 562, .6f, .11f }, { 845, .65f, .13f }, { 1690, .25f, .05f }, { 2430, .15f, .03f } }).hiss(Bp, 3000, 1, .25f, .004f).dirt(.35f, .7f).mix(.65f, -.3f, .06f));
-        add("Eight-O Clap", "Billie Jean / P.Y.T. / Thriller clap", H().hiss(Bp, 1080, 1.15f, 2.3f, .03f, .0003f, 4, .0105f).hiss(Bp, 1200, .8f, .55f, .19f, .03f).mix(1.23f, 0, .14f));
+        add("Thriller Cowbell", "THR cowbell", H().ring({ { 562, .6f, .11f }, { 845, .65f, .13f }, { 1690, .25f, .05f }, { 2430, .15f, .03f } }).hiss(Bp, 3000, 1, .25f, .004f).dirt(.35f, .7f).mix(.65f, -.3f, .06f));
+        add("Eight-O Clap", "Billie J / PYT / THR clap", H().hiss(Bp, 1080, 1.15f, 2.3f, .03f, .0003f, 4, .0105f).hiss(Bp, 1200, .8f, .55f, .19f, .03f).mix(1.23f, 0, .14f));
         add("Eight-O Boom", "Long analog bass drum", H().body(115, 47, .014f, .85f, 1.1f, .15f).hiss(Lo, 3000, .7f, .25f, .004f).mix(1, 0, 0));
         add("Eight-O Cowbell", "Two square waves pretending to be a bell", H().ring({ { 541, .55f, .22f }, { 801, .6f, .22f }, { 1623, .2f, .1f }, { 2403, .18f, .1f } }).dirt(.9f).mix(0.94f, .25f, .05f));
         add("Purple Kick", "The Minneapolis machine: kick, tuned down", H().body(135, 43, .02f, .27f, 1.1f, .5f).hiss(Bp, 1900, .8f, .5f, .007f).dirt(.35f, 1).mix(1, 0, .02f));
@@ -46,37 +46,37 @@ inline const std::vector<DrumSound>& drumSounds() {
         add("Purple Knock", "The famous knock: a side stick tuned way down", H().ring({ { 214, .75f, .075f }, { 742, .7f, .05f }, { 1160, .3f, .03f } }).hiss(Bp, 1700, 1, .4f, .01f).dirt(.4f, 1).mix(.85f, .1f, .16f));
         add("Purple Clap", "Clap run through a guitar pedal", H().hiss(Bp, 980, 1.2f, 2, .11f, .0004f, 4, .012f).dirt(.7f, 1).mix(.8f, 0, .2f));
         g = "Live Room";
-        add("Zipped Kick", "Billie Jean: kick in a zipped cover, dry and close", H().body(150, 63, .013f, .12f, 1.15f, .35f).ring({ { 92, .35f, .06f }, { 176, .14f, .04f } }).hiss(Bp, 3400, .9f, .75f, .005f).hiss(Lo, 600, .7f, .5f, .018f).dirt(.2f).mix(1, 0, .03f));
-        add("Disco Kick", "Don't Stop: four on the floor", H().body(140, 57, .02f, .2f, 1.1f, .3f).ring({ { 80, .3f, .12f } }).hiss(Bp, 2700, .8f, .6f, .007f).dirt(.15f).mix(1, 0, .06f));
-        add("Pillow Kick", "Rock With You: soft and round", H().body(105, 52, .025f, .22f, 1.1f, .1f).hiss(Lo, 1200, .7f, .4f, .01f).mix(1, 0, .06f));
-        add("Billie Snare", "Billie Jean: the crack behind the plywood", H().skin(206, .6f, .1f).ring({ { 1180, .12f, .05f } }).hiss(Bp, 2700, .5f, 1.25f, .085f).hiss(Hi, 5200, .7f, .5f, .11f).dirt(.3f).mix(.95f, 0, .16f));
-        add("JR Snare", "Off The Wall: fat, with the ring left in", H().skin(178, .8f, .2f).ring({ { 392, .3f, .19f }, { 905, .14f, .1f } }).hiss(Bp, 2300, .5f, 1, .13f).hiss(Hi, 5600, .7f, .35f, .12f).dirt(.2f).mix(.95f, 0, .2f));
-        add("Fill Snare", "The pickup that starts Rock With You", H().skin(228, .7f, .12f).hiss(Bp, 3100, .5f, .9f, .1f).dirt(.15f).mix(.85f, .05f, .22f));
+        add("Zipped Kick", "Billie J: kick in a zipped cover, dry and close", H().body(150, 63, .013f, .12f, 1.15f, .35f).ring({ { 92, .35f, .06f }, { 176, .14f, .04f } }).hiss(Bp, 3400, .9f, .75f, .005f).hiss(Lo, 600, .7f, .5f, .018f).dirt(.2f).mix(1, 0, .03f));
+        add("Disco Kick", "DS: four on the floor", H().body(140, 57, .02f, .2f, 1.1f, .3f).ring({ { 80, .3f, .12f } }).hiss(Bp, 2700, .8f, .6f, .007f).dirt(.15f).mix(1, 0, .06f));
+        add("Pillow Kick", "Rock WY: soft and round", H().body(105, 52, .025f, .22f, 1.1f, .1f).hiss(Lo, 1200, .7f, .4f, .01f).mix(1, 0, .06f));
+        add("Billie Snare", "Billie J: the crack behind the plywood", H().skin(206, .6f, .1f).ring({ { 1180, .12f, .05f } }).hiss(Bp, 2700, .5f, 1.25f, .085f).hiss(Hi, 5200, .7f, .5f, .11f).dirt(.3f).mix(.95f, 0, .16f));
+        add("JR Snare", "OTW: fat, with the ring left in", H().skin(178, .8f, .2f).ring({ { 392, .3f, .19f }, { 905, .14f, .1f } }).hiss(Bp, 2300, .5f, 1, .13f).hiss(Hi, 5600, .7f, .35f, .12f).dirt(.2f).mix(.95f, 0, .2f));
+        add("Fill Snare", "The pickup that starts Rock WY", H().skin(228, .7f, .12f).hiss(Bp, 3100, .5f, .9f, .1f).dirt(.15f).mix(.85f, .05f, .22f));
         add("Ghost Snare", "Barely touched", H().skin(196, .3f, .05f).hiss(Bp, 3600, .6f, .7f, .045f).mix(.5f, 0, .1f));
         add("Side Stick", "Ballad cross-stick", H().ring({ { 418, .4f, .05f }, { 1380, .6f, .035f }, { 2210, .4f, .025f }, { 3560, .15f, .015f } }).hiss(Bp, 2400, 1, .4f, .006f).mix(.8f, .08f, .3f));
-        add("Tight Hat", "Billie Jean: closed hats, steady eighths", H().tin(.55f, 520, 7600, .028f).hiss(Hi, 9000, .7f, .8f, .026f).choke(1).mix(0.66f, .22f, .04f));
+        add("Tight Hat", "Billie J: closed hats, steady eighths", H().tin(.55f, 520, 7600, .028f).hiss(Hi, 9000, .7f, .8f, .026f).choke(1).mix(0.66f, .22f, .04f));
         add("Half Hat", "Slightly loose, sizzling", H().tin(.55f, 520, 7000, .13f).hiss(Hi, 8000, .7f, .65f, .11f).choke(1).mix(0.62f, .22f, .05f));
-        add("Disco Open Hat", "Don't Stop: the bark on the off-beat", H().tin(.6f, 505, 6400, .26f).hiss(Hi, 7200, .7f, .7f, .24f).choke(1).mix(.55f, .22f, .07f));
+        add("Disco Open Hat", "DS: the bark on the off-beat", H().tin(.6f, 505, 6400, .26f).hiss(Hi, 7200, .7f, .7f, .24f).choke(1).mix(.55f, .22f, .07f));
         add("Foot Hat", "Pedal chick", H().tin(.4f, 520, 6000, .02f).hiss(Bp, 4800, .7f, .6f, .02f, .002f).choke(1).mix(0.99f, .22f, .06f));
         add("Studio Crash", "Big, dark crash", H().tin(.65f, 318, 3400, 1.5f).hiss(Hi, 5200, .6f, .75f, 1.1f, .002f).hiss(Bp, 3000, .5f, .5f, .25f).mix(.6f, -.35f, .16f));
         add("Ride Cymbal", "Smooth ride with a stick on it", H().tin(.32f, 365, 5200, .9f).ring({ { 3160, .1f, .35f }, { 4870, .1f, .4f } }).hiss(Bp, 6000, .8f, .5f, .012f).hiss(Hi, 8000, .7f, .2f, .5f).mix(0.85f, .35f, .08f));
         add("Rack Tom", "High studio tom", H().body(240, 168, .04f, .3f, .8f).skin(168, .45f, .25f).hiss(Bp, 2200, .8f, .35f, .012f).mix(0.68f, .3f, .18f));
         add("Floor Tom", "Low studio tom", H().body(132, 82, .05f, .5f, 1).skin(82, .45f, .4f).hiss(Bp, 1600, .8f, .35f, .015f).mix(0.68f, -.3f, .18f));
         g = "Hands & Bottles";
-        add("Conga Open", "Off The Wall: open tone", H().body(262, 238, .03f, .22f, .5f).skin(238, .6f, .26f).hiss(Bp, 1500, 1, .35f, .008f).mix(0.64f, -.25f, .14f));
+        add("Conga Open", "OTW: open tone", H().body(262, 238, .03f, .22f, .5f).skin(238, .6f, .26f).hiss(Bp, 1500, 1, .35f, .008f).mix(0.64f, -.25f, .14f));
         add("Conga Low", "The tumba underneath", H().body(180, 158, .035f, .34f, .6f).skin(158, .6f, .36f).hiss(Bp, 1100, 1, .3f, .01f).mix(0.68f, -.35f, .14f));
-        add("Conga Slap", "Get On The Floor: the slap that pops out", H().skin(322, .4f, .07f).ring({ { 1020, .4f, .04f }, { 1880, .35f, .03f } }).hiss(Bp, 2600, .8f, 1, .022f).mix(.85f, -.2f, .15f));
+        add("Conga Slap", "GOTF: the slap that pops out", H().skin(322, .4f, .07f).ring({ { 1020, .4f, .04f }, { 1880, .35f, .03f } }).hiss(Bp, 2600, .8f, 1, .022f).mix(.85f, -.2f, .15f));
         add("Conga Heel", "Quiet palm touches between the notes", H().skin(208, .35f, .05f).hiss(Bp, 900, .9f, .4f, .012f).mix(.6f, -.25f, .08f));
         add("Hand Claps", "Real hands, a few people, one room", H().hiss(Bp, 1500, 1, 1.5f, .042f, .0004f, 5, .0068f).hiss(Bp, 2600, .8f, .5f, .07f).mix(1.20f, .05f, .3f));
         add("Finger Snaps", "Dry snaps", H().ring({ { 1720, .3f, .02f }, { 2480, .4f, .022f } }).hiss(Bp, 2300, 2, 1.3f, .02f, .0003f, 2, .012f).mix(.65f, .1f, .28f));
-        add("Cabasa", "Billie Jean: metal beads on wood", H().hiss(Hi, 5600, 1, 1, .045f, .014f).hiss(Bp, 8800, 1.3f, .7f, .03f, .004f).mix(0.77f, -.4f, .05f));
+        add("Cabasa", "Billie J: metal beads on wood", H().hiss(Hi, 5600, 1, 1, .045f, .014f).hiss(Bp, 8800, 1.3f, .7f, .03f, .004f).mix(0.77f, -.4f, .05f));
         add("Shaker", "Smooth sixteenths", H().hiss(Bp, 6400, .9f, 1, .05f, .022f).mix(1.54f, .4f, .05f));
-        add("Motown Tambourine", "I Want You Back: right up front", H().ring({ { 5250, .3f, .16f }, { 6480, .35f, .2f }, { 7920, .3f, .15f }, { 9540, .25f, .12f }, { 11200, .15f, .09f } }).hiss(Hi, 6800, .8f, .7f, .07f, .001f, 2, .014f).mix(.6f, .3f, .12f));
-        add("Wood Block Hi", "Off The Wall: high block", H().ring({ { 1130, .9f, .05f }, { 2760, .35f, .025f }, { 4100, .15f, .012f } }).hiss(Bp, 3500, 1, .3f, .003f).mix(.7f, .3f, .2f));
-        add("Wood Block Lo", "Off The Wall: low block", H().ring({ { 790, .95f, .065f }, { 1980, .35f, .03f }, { 3050, .15f, .015f } }).hiss(Bp, 2600, 1, .3f, .004f).mix(.75f, .22f, .2f));
-        add("Soda Bottle Hi", "Don't Stop: glass soda bottle", H().ring({ { 2140, .9f, .09f }, { 4980, .35f, .05f }, { 7650, .2f, .03f } }).hiss(Bp, 6000, 1, .35f, .004f).mix(.6f, .35f, .18f));
-        add("Soda Bottle Mid", "Don't Stop: a little more soda in it", H().ring({ { 1720, .9f, .1f }, { 4120, .35f, .055f }, { 6480, .2f, .03f } }).hiss(Bp, 5000, 1, .35f, .004f).mix(.62f, .15f, .18f));
-        add("Soda Bottle Lo", "Don't Stop: nearly full", H().ring({ { 1290, .95f, .12f }, { 3270, .35f, .06f }, { 5480, .2f, .035f } }).hiss(Bp, 4200, 1, .35f, .005f).mix(.65f, -.15f, .18f));
+        add("Motown Tambourine", "IWYB: right up front", H().ring({ { 5250, .3f, .16f }, { 6480, .35f, .2f }, { 7920, .3f, .15f }, { 9540, .25f, .12f }, { 11200, .15f, .09f } }).hiss(Hi, 6800, .8f, .7f, .07f, .001f, 2, .014f).mix(.6f, .3f, .12f));
+        add("Wood Block Hi", "OTW: high block", H().ring({ { 1130, .9f, .05f }, { 2760, .35f, .025f }, { 4100, .15f, .012f } }).hiss(Bp, 3500, 1, .3f, .003f).mix(.7f, .3f, .2f));
+        add("Wood Block Lo", "OTW: low block", H().ring({ { 790, .95f, .065f }, { 1980, .35f, .03f }, { 3050, .15f, .015f } }).hiss(Bp, 2600, 1, .3f, .004f).mix(.75f, .22f, .2f));
+        add("Soda Bottle Hi", "DS: glass soda bottle", H().ring({ { 2140, .9f, .09f }, { 4980, .35f, .05f }, { 7650, .2f, .03f } }).hiss(Bp, 6000, 1, .35f, .004f).mix(.6f, .35f, .18f));
+        add("Soda Bottle Mid", "DS: a little more soda in it", H().ring({ { 1720, .9f, .1f }, { 4120, .35f, .055f }, { 6480, .2f, .03f } }).hiss(Bp, 5000, 1, .35f, .004f).mix(.62f, .15f, .18f));
+        add("Soda Bottle Lo", "DS: nearly full", H().ring({ { 1290, .95f, .12f }, { 3270, .35f, .06f }, { 5480, .2f, .035f } }).hiss(Bp, 4200, 1, .35f, .005f).mix(.65f, -.15f, .18f));
         add("Timbale Hi", "Startin' Somethin': cracking timbale", H().skin(436, .7f, .2f).ring({ { 1540, .25f, .12f }, { 2870, .16f, .08f } }).hiss(Bp, 3200, .8f, .5f, .012f).mix(.8f, .35f, .2f));
         add("Timbale Lo", "The big one", H().skin(292, .75f, .3f).ring({ { 1120, .22f, .14f }, { 2230, .12f, .09f } }).hiss(Bp, 2500, .8f, .45f, .014f).mix(0.68f, .25f, .2f));
         g = "Wild Cards";
@@ -90,11 +90,11 @@ inline const std::vector<DrumSound>& drumSounds() {
         add("Suitcase", "The mystery percussion: knuckles on luggage", H().ring({ { 146, .7f, .09f }, { 263, .5f, .07f }, { 421, .3f, .045f }, { 910, .15f, .02f } }).hiss(Lo, 1500, .7f, .5f, .01f).mix(.9f, -.1f, .16f));
         add("Triangle", "Open triangle", H().ring({ { 4210, .4f, 1.3f }, { 5680, .3f, 1.1f }, { 8120, .3f, .8f }, { 10900, .18f, .5f }, { 13100, .1f, .3f } }).mix(.4f, .45f, .2f));
         add("Vibraslap", "The horror-movie rattle", H().ring({ { 2350, .1f, .1f } }).hiss(Bp, 2700, 2.5f, 1.5f, .009f, .0004f, 26, .021f).mix(1.30f, -.45f, .2f));
-        add("Door Creak", "Thriller: something's opening", H().cry(1, 74, 138, 1.1f, 780, 2100, .12f).shake(.22f, 4.3f).hiss(Bp, 2400, 1.2f, .12f, .6f, .2f).mix(1.12f, .15f, .5f));
-        add("Thunder", "Thriller: storm outside", H().body(58, 31, .4f, 1.7f, .7f, .5f).hiss(Lo, 240, .8f, 3.2f, 1.6f, .02f).hiss(Lo, 1300, .6f, .9f, .16f, .001f, 5, .07f).mix(.9f, -.1f, .5f));
-        add("Night Howl", "Thriller: far away, getting closer", H().cry(1.1f, 290, 575, 1.5f, 620, 1050, .3f).shake(.025f, 5.2f).mix(1.02f, .3f, .7f));
+        add("Door Creak", "THR: something's opening", H().cry(1, 74, 138, 1.1f, 780, 2100, .12f).shake(.22f, 4.3f).hiss(Bp, 2400, 1.2f, .12f, .6f, .2f).mix(1.12f, .15f, .5f));
+        add("Thunder", "THR: storm outside", H().body(58, 31, .4f, 1.7f, .7f, .5f).hiss(Lo, 240, .8f, 3.2f, 1.6f, .02f).hiss(Lo, 1300, .6f, .9f, .16f, .001f, 5, .07f).mix(.9f, -.1f, .5f));
+        add("Night Howl", "THR: far away, getting closer", H().cry(1.1f, 290, 575, 1.5f, 620, 1050, .3f).shake(.025f, 5.2f).mix(1.02f, .3f, .7f));
         add("Hee Breath", "A sharp vocal \"hee\", made of air", H().cry(.7f, 610, 940, .1f, 950, 2700, .01f).hiss(Bp, 3600, .8f, .7f, .06f, .008f).mix(1.69f, 0, .3f));
-        add("Timpani", "Can You Feel It: kettle drum", H().body(101, 98, .05f, 1.3f, .8f).ring({ { 98, .4f, 1.3f }, { 147, .4f, .9f }, { 195, .28f, .7f }, { 243, .16f, .5f } }).hiss(Lo, 700, .7f, .4f, .02f).mix(0.63f, 0, .4f));
+        add("Timpani", "CYFI: kettle drum", H().body(101, 98, .05f, 1.3f, .8f).ring({ { 98, .4f, 1.3f }, { 147, .4f, .9f }, { 195, .28f, .7f }, { 243, .16f, .5f } }).hiss(Lo, 700, .7f, .4f, .02f).mix(0.63f, 0, .4f));
         add("Cymbal Swell", "Rolling up into the chorus", H().tin(.5f, 330, 4200, .5f).hiss(Hi, 5400, .6f, 1.1f, .35f, .85f).mix(1.20f, .1f, .25f));
         return v;
     }();
@@ -103,16 +103,16 @@ inline const std::vector<DrumSound>& drumSounds() {
 struct Kit { const char* name; const char* heard; std::array<const char*, 16> pads; float room, punch, grit; };
 inline const std::vector<Kit>& kits() {
     static const std::vector<Kit> all {
-        { "Billie", "Billie Jean", { "Zipped Kick", "Billie Snare", "Tight Hat", "Half Hat", "Eight-O Clap", "Cabasa", "Disco Open Hat", "Ghost Snare", "Rack Tom", "Floor Tom", "Studio Crash", "Finger Snaps", "Shaker", "Hee Breath", "Side Stick", "Foot Hat" }, .3f, .35f, .15f },
-        { "Startin' Something", "Wanna Be Startin' Somethin'", { "Computer Kick", "Computer Snare", "Computer Hat", "Computer Open Hat", "Hand Claps", "Cabasa", "Cuica High", "Cuica Low", "Agogo Hi", "Agogo Lo", "Berimbau", "Berimbau Buzz", "Timbale Hi", "Timbale Lo", "Stomp Board", "Suitcase" }, .3f, .4f, .2f },
-        { "Creature Feature", "Thriller", { "Computer Kick", "Billie Snare", "Computer Hat", "Computer Open Hat", "Eight-O Clap", "Computer Conga Hi", "Computer Conga Lo", "Thriller Cowbell", "Computer Tom Hi", "Computer Tom Lo", "Studio Crash", "Vibraslap", "Door Creak", "Thunder", "Night Howl", "Computer Cabasa" }, .4f, .4f, .2f },
-        { "Don't You Stop", "Don't Stop 'Til You Get Enough", { "Disco Kick", "JR Snare", "Tight Hat", "Disco Open Hat", "Hand Claps", "Cabasa", "Soda Bottle Hi", "Soda Bottle Mid", "Soda Bottle Lo", "Wood Block Hi", "Rack Tom", "Floor Tom", "Studio Crash", "Conga Open", "Conga Slap", "Fill Snare" }, .35f, .35f, .12f },
-        { "Pretty Young Kit", "P.Y.T.", { "Computer Kick", "Computer Snare", "Tight Hat", "Computer Open Hat", "Eight-O Clap", "Conga Open", "Conga Low", "Conga Slap", "Conga Heel", "Computer Cabasa", "Computer Tom Hi", "Computer Tom Lo", "Studio Crash", "Hand Claps", "Thriller Cowbell", "Computer Tambourine" }, .3f, .4f, .2f },
-        { "Over The Wall", "Off The Wall", { "Disco Kick", "JR Snare", "Tight Hat", "Disco Open Hat", "Hand Claps", "Cabasa", "Wood Block Hi", "Wood Block Lo", "Conga Open", "Conga Low", "Conga Slap", "Fill Snare", "Rack Tom", "Floor Tom", "Studio Crash", "Triangle" }, .4f, .3f, .1f },
-        { "Rock All Night", "Rock With You", { "Pillow Kick", "JR Snare", "Tight Hat", "Half Hat", "Hand Claps", "Shaker", "Side Stick", "Fill Snare", "Ghost Snare", "Rack Tom", "Floor Tom", "Studio Crash", "Ride Cymbal", "Conga Open", "Triangle", "Finger Snaps" }, .45f, .25f, .08f },
-        { "Get On The Congas", "Get On The Floor", { "Disco Kick", "JR Snare", "Tight Hat", "Disco Open Hat", "Conga Open", "Conga Low", "Conga Slap", "Conga Heel", "Hand Claps", "Shaker", "Timbale Hi", "Timbale Lo", "Rack Tom", "Floor Tom", "Studio Crash", "Agogo Hi" }, .35f, .4f, .12f },
-        { "Five Brothers", "I Want You Back", { "Pillow Kick", "Fill Snare", "Tight Hat", "Half Hat", "Motown Tambourine", "Hand Claps", "Conga Open", "Conga Low", "Conga Slap", "Conga Heel", "Rack Tom", "Floor Tom", "Studio Crash", "Ride Cymbal", "Finger Snaps", "Timpani" }, .5f, .5f, .35f },
-        { "Triumph", "Can You Feel It", { "Disco Kick", "JR Snare", "Tight Hat", "Disco Open Hat", "Hand Claps", "Timpani", "Studio Crash", "Cymbal Swell", "Rack Tom", "Floor Tom", "Stomp Board", "Motown Tambourine", "Conga Open", "Conga Low", "Triangle", "Thunder" }, .6f, .45f, .15f },
+        { "Billie", "Billie J", { "Zipped Kick", "Billie Snare", "Tight Hat", "Half Hat", "Eight-O Clap", "Cabasa", "Disco Open Hat", "Ghost Snare", "Rack Tom", "Floor Tom", "Studio Crash", "Finger Snaps", "Shaker", "Hee Breath", "Side Stick", "Foot Hat" }, .3f, .35f, .15f },
+        { "Startin' Something", "WBSS", { "Computer Kick", "Computer Snare", "Computer Hat", "Computer Open Hat", "Hand Claps", "Cabasa", "Cuica High", "Cuica Low", "Agogo Hi", "Agogo Lo", "Berimbau", "Berimbau Buzz", "Timbale Hi", "Timbale Lo", "Stomp Board", "Suitcase" }, .3f, .4f, .2f },
+        { "Creature Feature", "THR", { "Computer Kick", "Billie Snare", "Computer Hat", "Computer Open Hat", "Eight-O Clap", "Computer Conga Hi", "Computer Conga Lo", "Thriller Cowbell", "Computer Tom Hi", "Computer Tom Lo", "Studio Crash", "Vibraslap", "Door Creak", "Thunder", "Night Howl", "Computer Cabasa" }, .4f, .4f, .2f },
+        { "Don't You Stop", "DSTYGE", { "Disco Kick", "JR Snare", "Tight Hat", "Disco Open Hat", "Hand Claps", "Cabasa", "Soda Bottle Hi", "Soda Bottle Mid", "Soda Bottle Lo", "Wood Block Hi", "Rack Tom", "Floor Tom", "Studio Crash", "Conga Open", "Conga Slap", "Fill Snare" }, .35f, .35f, .12f },
+        { "Pretty Young Kit", "PYT", { "Computer Kick", "Computer Snare", "Tight Hat", "Computer Open Hat", "Eight-O Clap", "Conga Open", "Conga Low", "Conga Slap", "Conga Heel", "Computer Cabasa", "Computer Tom Hi", "Computer Tom Lo", "Studio Crash", "Hand Claps", "Thriller Cowbell", "Computer Tambourine" }, .3f, .4f, .2f },
+        { "Over The Wall", "OTW", { "Disco Kick", "JR Snare", "Tight Hat", "Disco Open Hat", "Hand Claps", "Cabasa", "Wood Block Hi", "Wood Block Lo", "Conga Open", "Conga Low", "Conga Slap", "Fill Snare", "Rack Tom", "Floor Tom", "Studio Crash", "Triangle" }, .4f, .3f, .1f },
+        { "Rock All Night", "Rock WY", { "Pillow Kick", "JR Snare", "Tight Hat", "Half Hat", "Hand Claps", "Shaker", "Side Stick", "Fill Snare", "Ghost Snare", "Rack Tom", "Floor Tom", "Studio Crash", "Ride Cymbal", "Conga Open", "Triangle", "Finger Snaps" }, .45f, .25f, .08f },
+        { "Get On The Congas", "GOTF", { "Disco Kick", "JR Snare", "Tight Hat", "Disco Open Hat", "Conga Open", "Conga Low", "Conga Slap", "Conga Heel", "Hand Claps", "Shaker", "Timbale Hi", "Timbale Lo", "Rack Tom", "Floor Tom", "Studio Crash", "Agogo Hi" }, .35f, .4f, .12f },
+        { "Five Brothers", "IWYB", { "Pillow Kick", "Fill Snare", "Tight Hat", "Half Hat", "Motown Tambourine", "Hand Claps", "Conga Open", "Conga Low", "Conga Slap", "Conga Heel", "Rack Tom", "Floor Tom", "Studio Crash", "Ride Cymbal", "Finger Snaps", "Timpani" }, .5f, .5f, .35f },
+        { "Triumph", "CYFI", { "Disco Kick", "JR Snare", "Tight Hat", "Disco Open Hat", "Hand Claps", "Timpani", "Studio Crash", "Cymbal Swell", "Rack Tom", "Floor Tom", "Stomp Board", "Motown Tambourine", "Conga Open", "Conga Low", "Triangle", "Thunder" }, .6f, .45f, .15f },
         { "Paulinho's Table", "Every percussion toy at once", { "Conga Open", "Conga Low", "Conga Slap", "Conga Heel", "Timbale Hi", "Timbale Lo", "Agogo Hi", "Agogo Lo", "Cuica High", "Cuica Low", "Berimbau", "Berimbau Buzz", "Cabasa", "Shaker", "Wood Block Hi", "Soda Bottle Mid" }, .4f, .3f, .08f },
         { "Minneapolis", "The other genius: machine tuned way down", { "Purple Kick", "Purple Snare", "Computer Hat", "Computer Open Hat", "Purple Clap", "Purple Knock", "Computer Tom Hi", "Computer Tom Lo", "Computer Conga Hi", "Computer Conga Lo", "Computer Tambourine", "Computer Cabasa", "Eight-O Cowbell", "Finger Snaps", "Studio Crash", "Eight-O Boom" }, .3f, .45f, .35f },
         { "Drum Computer", "The whole early-80s machine", { "Computer Kick", "Computer Snare", "Computer Hat", "Computer Open Hat", "Computer Clap", "Computer Rim", "Computer Tom Hi", "Computer Tom Lo", "Computer Conga Hi", "Computer Conga Lo", "Computer Cabasa", "Computer Tambourine", "Thriller Cowbell", "Eight-O Clap", "Eight-O Boom", "Eight-O Cowbell" }, .2f, .4f, .3f } };

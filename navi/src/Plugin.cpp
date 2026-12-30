@@ -38,7 +38,7 @@ static float parse(int i, const String& t) {
     }
     return v;
 }
-static const int numSounds = int(sounds().size()), numKits = int(kits().size());
+static const int allSounds = int(sounds().size()), numSounds = [] { int n = 0; for (auto& i : sounds()) n += *i.group != 0; return n; }(), numKits = int(kits().size());
 using Values = std::array<float, size_t(count)>;
 struct Scene { bool drums = false; int sound = 0, kit = 0; String mine; Values v {}; };                 // everything the instrument is set to at one moment
 
@@ -83,7 +83,7 @@ public:
     void processBlockBypassed(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override { processBlock(audio, midi); audio.clear(); loud = 0; for (auto& x : glow) x = 0; }   // still hears keys being let go, so nothing sticks
     juce::AudioProcessorEditor* createEditor() override; bool hasEditor() const override { return true; }
     const String getName() const override { return JucePlugin_Name; } bool acceptsMidi() const override { return true; } bool producesMidi() const override { return false; } double getTailLengthSeconds() const override { return 8; }
-    int getNumPrograms() override { return numSounds + numKits; } int getCurrentProgram() override { return drumSide ? numSounds + kit.load() : sound.load(); }
+    int getNumPrograms() override { return numSounds + numKits; } int getCurrentProgram() override { return drumSide ? numSounds + kit.load() : sound < numSounds ? sound.load() : 0; }
     const String getProgramName(int i) override { return juce::isPositiveAndBelow(i, numSounds) ? sounds()[size_t(i)].name : juce::isPositiveAndBelow(i - numSounds, numKits) ? String("Kit: ") + kits()[size_t(i - numSounds)].name : String(); }
     void changeProgramName(int, const String&) override {}
     void setCurrentProgram(int i) override { if (juce::isPositiveAndBelow(i, numSounds + numKits)) { Scene s = now(); s.mine = {}; if (i < numSounds) start(s, i); else startKit(s, i - numSounds); load(s); } }
@@ -108,7 +108,7 @@ public:
     }
     static void write(juce::XmlElement& x, const Scene& s) { x.setAttribute("side", s.drums ? "drums" : "synth"); x.setAttribute("sound", sounds()[size_t(s.sound)].name); x.setAttribute("kit", kits()[size_t(s.kit)].name); for (int i = 0; i < count; ++i) { if (isPad(i) && (i - padFirst) % padCount == pSound) x.setAttribute(idOf(i), drumSounds()[size_t(juce::jlimit(0, int(drumSounds().size()) - 1, int(s.v[size_t(i)])))].name); else x.setAttribute(idOf(i), double(s.v[size_t(i)])); } }   // by name, so sounds can be added or reordered later
     static bool read(const juce::XmlElement& x, Scene& s) {
-        bool known = false; for (int i = 0; i < numSounds; ++i) if (x.getStringAttribute("sound") == sounds()[size_t(i)].name) { s.sound = i; known = true; } for (int i = 0; i < numKits; ++i) if (x.getStringAttribute("kit") == kits()[size_t(i)].name) s.kit = i;
+        bool known = false; for (int i = 0; i < allSounds; ++i) if (x.getStringAttribute("sound") == sounds()[size_t(i)].name) { s.sound = i; known = true; } for (int i = 0; i < numKits; ++i) if (x.getStringAttribute("kit") == kits()[size_t(i)].name) s.kit = i;
         s.drums = x.getStringAttribute("side") == "drums"; if (!known) { s.sound = 0; } start(s, s.sound); const bool d = x.getStringAttribute("side") == "drums"; startKit(s, s.kit); s.drums = d;
         for (int i = 0; i < count; ++i) if (x.hasAttribute(idOf(i))) { const float lo = isPad(i) ? padOf(i).lo : info[i].lo, hi = isPad(i) ? padOf(i).hi : info[i].hi; const auto t = x.getStringAttribute(idOf(i)); float v = float(x.getDoubleAttribute(idOf(i))); if (isPad(i) && (i - padFirst) % padCount == pSound) { const int n = drumNamed(t.toRawUTF8()); if (n < 0) continue; v = float(n); } if (std::isfinite(v)) s.v[size_t(i)] = juce::jlimit(lo, hi, v); }
         return known;
@@ -329,7 +329,7 @@ public:
         const auto s = screenShape(); if (!s.getBounds().intersects(g.getClipBounds().toFloat())) return; juce::Graphics::ScopedSaveState keep(g); g.reduceClipRegion(s); constexpr float z = .162f; const auto& n = sounds()[size_t(p.sound.load())]; const auto& k = kits()[size_t(p.kit.load())]; const auto m = p.mine(); const bool fresh = m == p.unnamed;
         const auto line = [&](const String& t, float y, float px, juce::Colour c, bool bold = true) { juce::Graphics::ScopedSaveState k2(g); g.addTransform(panel.stand(glassX - 60, y, z)); g.setColour(c); juce::GlyphArrangement a; a.addFittedText(type(px, bold), t, -100, -px, 222, px * 2, juce::Justification::centredLeft, 1, .55f); a.draw(g); };
         if (naming.isVisible()) { line(clash ? "THAT NAME IS TAKEN, TRY ANOTHER" : renaming.isNotEmpty() ? "NEW NAME, THEN PRESS RETURN" : "NAME IT, THEN PRESS RETURN", glassY - 24, 10.5f, crtDim); return; }
-        line((m.isNotEmpty() ? (fresh ? "RANDOM, FROM " + String(drumsShown ? k.name : n.name) : String("MY SOUNDS")) : (drumsShown ? "PERCUSSION KITS   " + String(p.kit.load() + 1) + " / " + String(numKits) : String(n.group) + "   " + String(p.sound.load() + 1) + " / " + String(numSounds))).toUpperCase(), glassY - 24, 10.5f, crtDim);
+        line((m.isNotEmpty() ? (fresh ? "RANDOM, FROM " + String(drumsShown ? k.name : n.name) : String("MY SOUNDS")) : (drumsShown ? "PERCUSSION KITS   " + String(p.kit.load() + 1) + " / " + String(numKits) : p.sound >= numSounds ? String("FROM AN EARLIER VERSION") : String(n.group) + "   " + String(p.sound.load() + 1) + " / " + String(numSounds))).toUpperCase(), glassY - 24, 10.5f, crtDim);
         line(title(), glassY - 5, 23, crt); line(note.isNotEmpty() ? note : m.isNotEmpty() ? (fresh ? String("Press SAVE to keep it") : "Based on " + String(drumsShown ? k.name : n.name)) : String(drumsShown ? k.heard : n.heard), glassY + 17, 12, note.isNotEmpty() ? juce::Colour(0xffffe7cc) : crtDim, note.isNotEmpty());
         juce::Path q; const int size = int(p.scope.size()), from = p.scopeAt; int zero = 0; for (int i = 1; i < size / 2; ++i) if (p.scope[size_t((from + i - 1) % size)] < 0 && p.scope[size_t((from + i) % size)] >= 0) { zero = i; break; }
         for (int i = 0; i < size / 2; ++i) { const auto at = panel.at(glassX + 72 + 84 * float(i) / float(size / 2 - 1), glassY - 2 - 24 * juce::jlimit(-1.0f, 1.0f, p.scope[size_t((from + zero + i) % size)].load() * 1.5f), z); if (i) q.lineTo(at); else q.startNewSubPath(at); } g.setColour(crt.withAlpha(.25f)); g.strokePath(q, juce::PathStrokeType(4)); g.setColour(crt); g.strokePath(q, juce::PathStrokeType(1.5f));
@@ -367,7 +367,7 @@ public:
     void select(int k) { if (k == selected) return; selected = k; rebuild(); }
     // ---- sounds
     std::vector<Scene> list() const { std::vector<Scene> v; Scene s = p.now(); s.mine = {}; if (drumsShown) for (int i = 0; i < numKits; ++i) { MoonProcessor::startKit(s, i); v.push_back(s); } else for (int i = 0; i < numSounds; ++i) { MoonProcessor::start(s, i); v.push_back(s); } for (auto& m : MoonProcessor::saved()) if (m.scene.drums == drumsShown) v.push_back(m.scene); return v; }
-    void step(int by) { const auto all = list(); int at = drumsShown ? p.kit.load() : p.sound.load(); const auto m = p.mine(); for (int i = 0; i < int(all.size()); ++i) if (m.isNotEmpty() && all[size_t(i)].mine == m) at = i; const int n = int(all.size()); choose(all[size_t((at + by + n) % n)]); }
+    void step(int by) { const auto all = list(); int at = drumsShown ? p.kit.load() : p.sound < numSounds ? p.sound.load() : by > 0 ? -1 : 0; const auto m = p.mine(); for (int i = 0; i < int(all.size()); ++i) if (m.isNotEmpty() && all[size_t(i)].mine == m) at = i; const int n = int(all.size()); choose(all[size_t((at + by + n) % n)]); }
     void choose(const Scene& s) { p.remember(); p.load(s); p.updateHostDisplay(juce::AudioProcessorListener::ChangeDetails().withNonParameterStateChanged(true)); note.clear(); repaint(); focus(); }
     juce::PopupMenu::Options under(juce::Rectangle<float> r) { return juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(r.toNearestInt())); }
     void soundMenu() {
