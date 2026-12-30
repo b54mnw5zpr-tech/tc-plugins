@@ -4,13 +4,53 @@ from mathutils import Vector,Matrix
 HERE='/home/user/tc-plugins/tcv1/art';name='room';NAVI=PLUG=False;W,H=1280,816;random.seed(5);LAMPS=[];ORB=[]
 L=dict(tilt=0,paint='#777777',pm=(.4,0),deck='#777777',wood=('#3a1f10','#84502c'),knob='#0e0c12',cap='#c9c8d2',mark='#17151c',ink='#e9e9e4',glow='#ffb45a',crt='#ffc163',lit='#ffb650',btn='#cccccc',key='#eeeeee',sharp='#111111',grain=0)
 bpy.ops.wm.read_factory_settings(use_empty=True);sc=bpy.context.scene
-exec(open(HERE+'/kit.py').read());exec(open(HERE+'/place.py').read())
+exec(open(HERE+'/kit.py').read());exec(open(HERE+'/place.py').read());exec(open(HERE+'/modular.py').read())
 ROOM=WORLD;FL=-13.2;YW=17.0;WD=wood('#3b1d0e','#8a4e28',0);WE=wood('#3b1d0e','#8a4e28',2);use(ROOM)
+def area(loc,at,sx,sy,e,c=(1,1,1),hide=True):
+    l=bpy.data.lights.new('a','AREA');l.shape='RECTANGLE';l.size=sx;l.size_y=sy;l.energy=e;l.color=c;o=bpy.data.objects.new('a',l);o.location=loc;o.rotation_euler=(Vector(at)-Vector(loc)).to_track_quat('-Z','Y').to_euler();sc.collection.objects.link(o);o.visible_glossy=not hide;o.visible_camera=False;return o
 # honey oak boards
-def boards():
-    m=bpy.data.materials.new('boards');m.use_nodes=True;t=m.node_tree;p=t.nodes['Principled BSDF'];N=t.nodes.new;q=t.links.new;co=N('ShaderNodeTexCoord');bk=N('ShaderNodeTexBrick');bk.inputs['Scale'].default_value=1;bk.inputs['Brick Width'].default_value=24;bk.inputs['Row Height'].default_value=1.7;bk.inputs['Mortar Size'].default_value=.018;bk.inputs['Color1'].default_value=rgb('#9a6b3e');bk.inputs['Color2'].default_value=rgb('#b98a58');bk.inputs['Mortar'].default_value=rgb('#2a190d');bk.offset=.37;q(co.outputs['Object'],bk.inputs['Vector'])
-    mp=N('ShaderNodeMapping');mp.inputs['Scale'].default_value=(.10,1.6,1);n1=N('ShaderNodeTexNoise');n1.inputs['Scale'].default_value=1.7;n1.inputs['Detail'].default_value=10;n1.inputs['Distortion'].default_value=.6;q(co.outputs['Object'],mp.inputs[0]);q(mp.outputs[0],n1.inputs['Vector']);r=N('ShaderNodeValToRGB');r.color_ramp.elements[0].position=.3;r.color_ramp.elements[0].color=(.5,.47,.44,1);r.color_ramp.elements[1].position=.68;mx=N('ShaderNodeMix');mx.data_type='RGBA';mx.blend_type='MULTIPLY';mx.inputs[0].default_value=.8;q(n1.outputs[0],r.inputs[0]);q(bk.outputs[0],mx.inputs[6]);q(r.outputs[0],mx.inputs[7]);q(mx.outputs[2],p.inputs['Base Color']);p.inputs['Roughness'].default_value=.34;bp=N('ShaderNodeBump');bp.inputs['Strength'].default_value=.12;bp.inputs['Distance'].default_value=.03;q(n1.outputs[0],bp.inputs['Height']);q(bp.outputs[0],p.inputs['Normal']);return m
-o_=poly([(x-7.3,y-4.1) for x,y in((-27,YW),(-40,-14),(-40,-72),(40,-72),(40,-14),(21,YW))],FL-.5,FL,.01,boards());o_.location.x+=7.3;o_.location.y+=4.1
+def boards(turn=45,W_=2.0,L_=34.0):
+    m=bpy.data.materials.new('boards');m.use_nodes=True;t=m.node_tree;p=t.nodes['Principled BSDF'];N=t.nodes.new;q=t.links.new
+    def M(op,a,b=None,c=None):
+        n=N('ShaderNodeMath');n.operation=op
+        for k,v in enumerate((a,b,c)):
+            if v is None:continue
+            if isinstance(v,(int,float)):n.inputs[k].default_value=v
+            else:q(v,n.inputs[k])
+        return n.outputs[0]
+    def V3(a,b,c):
+        n=N('ShaderNodeCombineXYZ')
+        for k,v in enumerate((a,b,c)):
+            if isinstance(v,(int,float)):n.inputs[k].default_value=v
+            else:q(v,n.inputs[k])
+        return n.outputs[0]
+    def noise(v,sc_,det,ro=.55,dis=0):n=N('ShaderNodeTexNoise');n.inputs['Scale'].default_value=sc_;n.inputs['Detail'].default_value=det;n.inputs['Roughness'].default_value=ro;n.inputs['Distortion'].default_value=dis;q(v,n.inputs['Vector']);return n.outputs[0]
+    def rnd(v):n=N('ShaderNodeTexWhiteNoise');n.noise_dimensions='3D';q(v,n.inputs['Vector']);return n.outputs[0]
+    def rmp(v,*st):
+        n=N('ShaderNodeValToRGB');e=n.color_ramp.elements;e[0].position,e[0].color=st[0][0],rgb(st[0][1]);e[1].position,e[1].color=st[-1][0],rgb(st[-1][1])
+        for a,c in st[1:-1]:z=e.new(a);z.color=rgb(c)
+        q(v,n.inputs[0]);return n.outputs[0]
+    def mix(f,a,b,mode='MIX'):
+        n=N('ShaderNodeMix');n.data_type='RGBA';n.blend_type=mode
+        if isinstance(f,(int,float)):n.inputs[0].default_value=f
+        else:q(f,n.inputs[0])
+        for k,v in((6,a),(7,b)):
+            if isinstance(v,str):n.inputs[k].default_value=rgb(v)
+            else:q(v,n.inputs[k])
+        return n.outputs[2]
+    co=N('ShaderNodeTexCoord');mp=N('ShaderNodeMapping');mp.inputs['Rotation'].default_value=(0,0,math.radians(turn));q(co.outputs['Object'],mp.inputs[0]);sx=N('ShaderNodeSeparateXYZ');q(mp.outputs[0],sx.inputs[0]);u,v=sx.outputs[0],sx.outputs[1]
+    row=M('FLOOR',M('DIVIDE',v,W_));fv=M('FRACT',M('DIVIDE',v,W_));uu=M('ADD',M('DIVIDE',u,L_),rnd(V3(row,3.1,0)));idx=M('FLOOR',uu);fu=M('FRACT',uu);id_=rnd(V3(row,idx,7.7));id2=rnd(V3(row,idx,2.3))
+    # grain: long lines, wandering, with a cathedral figure in some boards
+    gu=M('ADD',M('MULTIPLY',u,.055),M('MULTIPLY',id_,60));gv=M('ADD',M('MULTIPLY',M('SUBTRACT',fv,M('ADD',.2,M('MULTIPLY',id2,.6))),W_),0.0);bend=noise(V3(gu,M('MULTIPLY',id2,9),M('MULTIPLY',id_,31)),1.3,3)
+    ring=M('ADD',M('MULTIPLY',M('ABSOLUTE',M('ADD',gv,M('MULTIPLY',M('SUBTRACT',bend,.5),1.9))),5.2),M('MULTIPLY',noise(V3(M('MULTIPLY',u,.13),M('MULTIPLY',v,1.1),M('MULTIPLY',id_,17)),1.0,4),2.6));cath=M('POWER',M('ADD',.5,M('MULTIPLY',M('SINE',M('MULTIPLY',ring,3.1)),.5)),2.2)
+    fine=noise(V3(M('MULTIPLY',u,.20),M('MULTIPLY',v,9.0),M('MULTIPLY',id_,23)),1.6,8,.68);pore=noise(V3(M('MULTIPLY',u,1.1),M('MULTIPLY',v,34.0),M('MULTIPLY',id2,41)),1.0,3,.6);cloud=noise(V3(M('MULTIPLY',u,.07),M('MULTIPLY',v,.30),M('MULTIPLY',id_,11)),1.0,3)
+    base_=rmp(id_,(0,'#9c6d40'),(.35,'#a8784a'),(.7,'#b18352'),(1,'#bb8d5b'));c=mix(M('MULTIPLY',cath,.36),base_,'#74491f');c=mix(.62,c,rmp(fine,(.30,'#8a7f74'),(.62,'#ffffff')),'MULTIPLY');c=mix(.40,c,rmp(pore,(.34,'#5a4a3c'),(.46,'#ffffff')),'MULTIPLY');c=mix(.40,c,rmp(cloud,(.3,'#b5a898'),(.7,'#ffffff')),'MULTIPLY')
+    # the gap: a fine dark line and a softly eased edge
+    ev=M('MULTIPLY',M('SUBTRACT',.5,M('ABSOLUTE',M('SUBTRACT',fv,.5))),W_);eu=M('MULTIPLY',M('SUBTRACT',.5,M('ABSOLUTE',M('SUBTRACT',fu,.5))),L_);ed=M('MINIMUM',ev,eu);mr=N('ShaderNodeMapRange');mr.interpolation_type='SMOOTHSTEP';mr.inputs[1].default_value=.008;mr.inputs[2].default_value=.030;q(ed,mr.inputs[0]);c=mix(mr.outputs[0],'#1c1108',c);q(c,p.inputs['Base Color'])
+    rg=M('ADD',.27,M('ADD',M('MULTIPLY',cloud,.14),M('MULTIPLY',id2,.05)));q(rg,p.inputs['Roughness']);mr2=N('ShaderNodeMapRange');mr2.interpolation_type='SMOOTHSTEP';mr2.inputs[1].default_value=0;mr2.inputs[2].default_value=.075;q(ed,mr2.inputs[0])
+    b1=N('ShaderNodeBump');b1.inputs['Strength'].default_value=.55;b1.inputs['Distance'].default_value=.035;q(mr2.outputs[0],b1.inputs['Height']);b2=N('ShaderNodeBump');b2.inputs['Strength'].default_value=.16;b2.inputs['Distance'].default_value=.02;q(M('ADD',M('MULTIPLY',fine,.6),M('MULTIPLY',pore,.5)),b2.inputs['Height']);q(b1.outputs[0],b2.inputs['Normal'])
+    ti=N('ShaderNodeCombineXYZ');q(M('MULTIPLY',M('SUBTRACT',id_,.5),.012),ti.inputs[0]);q(M('MULTIPLY',M('SUBTRACT',id2,.5),.012),ti.inputs[1]);va=N('ShaderNodeVectorMath');va.operation='ADD';q(b2.outputs[0],va.inputs[0]);q(ti.outputs[0],va.inputs[1]);vn=N('ShaderNodeVectorMath');vn.operation='NORMALIZE';q(va.outputs[0],vn.inputs[0]);q(vn.outputs[0],p.inputs['Normal']);return m    # no two boards lie at quite the same angle
+o_=poly([(x-7.3,y-4.1) for x,y in((-24,YW),(-40,-14),(-40,-72),(40,-72),(40,-14),(24,YW))],FL-.5,FL,.01,boards());o_.location.x+=7.3;o_.location.y+=4.1
 # plaster: hand-worked, never quite flat
 def plaster(n,a,b,s,rough=.62,bump=.35):
     m=concrete(n,a,b,s);p=m.node_tree.nodes['Principled BSDF'];p.inputs['Roughness'].default_value=rough
@@ -43,8 +83,11 @@ for a in(-.36,.36):foot(a,CR,CY,pf,1.6,1.05)
 soft(V,F,.17,16,PLAS)
 # back wall: a wide soft-edged alcove with light washing down from behind its lip, and pleated linen over a tall window
 GW=mat('glow','#ffe3bd',.5,emit=9);AX=10.6;AZ0,AZ=15.4,20.6;BLK=mat('fr','#0c0c0d',.35,.6)
-FRM=mat('frm','#0b0b0c',.5);FAB=fabric();bx(-27.2,21.2,YW,YW+1.4,FL-1,45,CON,.05)
-for q in range(6):x=-26.35+q*7.85;panel(x,x+7.35,-9.5,14.2,YW-1.0)
+FRM=mat('frm','#a98a63',.55);FAB=fabric()
+for q in FAB.node_tree.nodes:
+    if q.type=='VALTORGB':q.color_ramp.elements[0].color=rgb('#b8a17c');q.color_ramp.elements[1].color=rgb('#cbb48f')
+bx(-24.6,24.6,YW,YW+1.4,FL-1,45,CON,.05)
+for q in range(6):x=-23.3+q*7.85;panel(x,x+7.35,-9.5,14.2,YW-1.0)
 def rod(pts,r,m):
     c=bpy.data.curves.new('gl','CURVE');c.dimensions='3D';c.bevel_depth=r;s=c.splines.new('POLY');s.points.add(len(pts)-1)
     for p,q in zip(s.points,pts):p.co=(*q,1)
@@ -52,49 +95,163 @@ def rod(pts,r,m):
 def bar(a,b,w,m,d=.0):
     a,b=Vector(a),Vector(b);o=bx(-w/2,w/2,-w/2-d,w/2+d,-(b-a).length/2,(b-a).length/2,m,.02);o.matrix_local=Matrix.Translation((a+b)/2)@(b-a).to_track_quat('Z','Y').to_matrix().to_4x4()@Matrix.Translation(o.location*0);return o
 GLS=bpy.data.materials.new('pane');GLS.use_nodes=True;t=GLS.node_tree;t.nodes.clear();a_=t.nodes.new('ShaderNodeBsdfTransparent');a_.inputs[0].default_value=(.93,.95,.93,1);b_=t.nodes.new('ShaderNodeBsdfGlossy');b_.inputs['Roughness'].default_value=.02;fr_=t.nodes.new('ShaderNodeFresnel');fr_.inputs[0].default_value=1.35;mx=t.nodes.new('ShaderNodeMixShader');o_=t.nodes.new('ShaderNodeOutputMaterial');ml_=t.nodes.new('ShaderNodeMath');ml_.operation='MULTIPLY';ml_.inputs[1].default_value=.22;t.links.new(fr_.outputs[0],ml_.inputs[0]);t.links.new(ml_.outputs[0],mx.inputs[0]);t.links.new(a_.outputs[0],mx.inputs[1]);t.links.new(b_.outputs[0],mx.inputs[2]);t.links.new(mx.outputs[0],o_.inputs[0])
-def wall(A,B,holes,top=45,div=8.2,rail=None):   # a run of wall with tall openings, black frames, clear glass
+def wall(A,B,holes,top=45,div=8.2,rail=None,glass=True):   # a run of wall with tall openings, black frames, clear glass
     A,B=Vector((*A,0)),Vector((*B,0));n=(B-A).length;e=empty(0,A,math.degrees(math.atan2(B.y-A.y,B.x-A.x)));use(e);at=0
     for a,b,zt in holes+[(n,n,0)]:
         if a>at:bx(at,a,-.5,.5,FL-1,top,CON,.06)
         if b>a:
             bx(a-.05,b+.05,-.5,.5,zt,top,CON,.06);k=max(1,round((b-a)/div))
             for i in range(k+1):x=a+(b-a)*i/k;w=.17 if i in(0,k) else .11;bx(x-w,x+w,-.22,.22,FL,zt,BLK,.02)
-            bx(a,b,-.22,.22,zt-.3,zt+.02,BLK,.02);bx(a,b,-.22,.22,FL,FL+.3,BLK,.02);quad([(a,0,FL),(b,0,FL),(b,0,zt),(a,0,zt)],GLS)
+            bx(a,b,-.22,.22,zt-.3,zt+.02,BLK,.02);bx(a,b,-.22,.22,FL,FL+.3,BLK,.02)
+            if glass:quad([(a,0,FL),(b,0,FL),(b,0,zt),(a,0,zt)],GLS)
             if rail:bx(a,b,-.2,.2,rail-.1,rail+.1,BLK,.02)
         at=b
     use(ROOM)
-wall((21,YW),(40,-14),[(2.2,35.8,15.6)],div=11);wall((40,-14),(40,-70),[(1,50,15.6)],div=12)
-wall((-40,-14),(-27,YW),[(3,22,12.0)],div=6.4,rail=2.0);wall((-40,-70),(-40,-14),[(30,48,12.0)],div=9)
-# outside: a bright garden, far enough away to be soft, and a pale terrace
-OUT=bpy.data.materials.new('sky');OUT.use_nodes=True;t=OUT.node_tree;t.nodes.clear();N=t.nodes.new;q=t.links.new;tc=N('ShaderNodeTexCoord');sx=N('ShaderNodeSeparateXYZ');mr=N('ShaderNodeMapRange');mr.inputs[1].default_value=-14;mr.inputs[2].default_value=70;rp=N('ShaderNodeValToRGB');rp.color_ramp.elements[0].color=(1,.93,.80,1);rp.color_ramp.elements[1].color=(.42,.66,1,1);em=N('ShaderNodeEmission');em.inputs[1].default_value=1.45;o_=N('ShaderNodeOutputMaterial');q(tc.outputs['Object'],sx.inputs[0]);q(sx.outputs[2],mr.inputs[0]);q(mr.outputs[0],rp.inputs[0]);q(rp.outputs[0],em.inputs[0]);q(em.outputs[0],o_.inputs[0])
-pts=[(170*math.cos(a),-15+170*math.sin(a)) for a in(2*math.pi*i/96 for i in range(97))];me=bpy.data.meshes.new('gar');me.from_pydata([(x,y,z_) for z_ in(-30,120) for x,y in pts],[],[(i,i+1,i+98,i+97) for i in range(96)]);GO=link(bpy.data.objects.new('gar',me),OUT);GO.visible_shadow=False;GO.visible_diffuse=False
+for sg in(1,-1):   # both sides the same: glass from the corner to past the edge of the picture
+    A,B=(24,YW),(40,-14)
+    if sg>0:wall(A,B,[(2.4,33.6,18.2)],div=10.4)
+    else:   # the same opening, same frame, with the modular built into it
+        a_,b_=34.89-33.6,34.89-2.4;wall((-40,-14),(-24,YW),[(a_,b_,18.2)],div=99,glass=False);WORLD=empty(0,(-40,-14,0),math.degrees(math.atan2(31,16)));w_=(b_-a_-.34)/3;[modular(a_+.17+w_*(k_+.5),4.95,0,w_-.03,FL+.3,17.9,sd,pt) for k_,sd,pt in((2,1,(('seq','osc'),('osc','flt'),('flt','vca'),('env','vca'))),(1,2,(('osc','flt'),('env','flt'),('flt','vca'))),(0,3,()))];WORLD=ROOM;use(ROOM)
+wall((40,-14),(40,-70),[(1.2,50,18.2)],div=12);wall((-40,-70),(-40,-14),[],div=12)
+# outside, at true size (one unit is about 6 cm): a mown lawn, a clipped hedge, one big old tree, a brick path, a white table with chairs, the sea and a cloudy evening sky
+OD=[];rt=random.Random(12);BK=mat('bark','#6b5a48',.9)
+def shown(o,out=True):
+    o.visible_diffuse=False
+    if out:OD.append(o)
+    return o
+SK=bpy.data.materials.new('sky');SK.use_nodes=True;t=SK.node_tree;t.nodes.clear();N=t.nodes.new;q=t.links.new
+tc=N('ShaderNodeTexCoord');mp=N('ShaderNodeMapping');mp.inputs['Scale'].default_value=(.0042,.0042,.019);n1=N('ShaderNodeTexNoise');n1.inputs['Scale'].default_value=1.6;n1.inputs['Detail'].default_value=9;n1.inputs['Roughness'].default_value=.62;n1.inputs['Distortion'].default_value=.5;q(tc.outputs['Object'],mp.inputs[0]);q(mp.outputs[0],n1.inputs['Vector'])
+cl=N('ShaderNodeValToRGB');e=cl.color_ramp.elements;e[0].position=.36;e[0].color=(.36,.50,.68,1);e[1].position=.66;e[1].color=(1.0,.93,.80,1);z=e.new(.46);z.color=(.55,.60,.66,1);z=e.new(.54);z.color=(.66,.64,.63,1);q(n1.outputs[0],cl.inputs[0])
+sx=N('ShaderNodeSeparateXYZ');q(tc.outputs['Object'],sx.inputs[0]);mr=N('ShaderNodeMapRange');mr.inputs[1].default_value=8;mr.inputs[2].default_value=95;q(sx.outputs[2],mr.inputs[0]);hz_=N('ShaderNodeValToRGB');e=hz_.color_ramp.elements;e[0].position=0;e[0].color=(.88,.88,.88,1);e[1].position=1;e[1].color=(0,0,0,1);q(mr.outputs[0],hz_.inputs[0])
+mx=N('ShaderNodeMix');mx.data_type='RGBA';q(hz_.outputs[0],mx.inputs[0]);q(cl.outputs[0],mx.inputs[6]);mx.inputs[7].default_value=(1.0,.76,.58,1);em=N('ShaderNodeEmission');em.inputs[1].default_value=1.5;q(mx.outputs[2],em.inputs[0]);q(em.outputs[0],N('ShaderNodeOutputMaterial').inputs[0])
+def drum_(R_,z0,z1,m):
+    pts=[(R_*math.cos(2*math.pi*i/128),-15+R_*math.sin(2*math.pi*i/128)) for i in range(129)];me=bpy.data.meshes.new('gar');me.from_pydata([(x,y,z_) for z_ in(z0,z1) for x,y in pts],[],[(i,i+1,i+130,i+129) for i in range(128)]);o=link(bpy.data.objects.new('gar',me),m);o.visible_shadow=False;return shown(o,False)
+def glowmat(n,c,k):m=bpy.data.materials.new(n);m.use_nodes=True;t=m.node_tree;t.nodes.clear();e_=t.nodes.new('ShaderNodeEmission');e_.inputs[0].default_value=rgb(c);e_.inputs[1].default_value=k;t.links.new(e_.outputs[0],t.nodes.new('ShaderNodeOutputMaterial').inputs[0]);return m
+drum_(640,-60,420,SK)
+for R_,h_,c_ in((580,30,'#c3bfbb'),(500,17,'#a9b0a6')):   # hazy hills
+    n=200;vs=[]
+    for i in range(n+1):a=2*math.pi*i/n;x,y=R_*math.cos(a),-15+R_*math.sin(a);vs+=[(x,y,-60),(x,y,12+h_*(.35+.30*math.sin(a*9+R_)+.20*math.sin(a*21)+.08*math.sin(a*57)))]
+    me=bpy.data.meshes.new('hill');me.from_pydata(vs,[],[(2*i,2*i+2,2*i+3,2*i+1) for i in range(n)]);o=link(bpy.data.objects.new('hill',me),glowmat('hz',c_,.95));o.visible_shadow=False;shown(o,False)
 def leaf(n,a,b,sc_,tr=True):
     m=bpy.data.materials.new(n);m.use_nodes=True;t=m.node_tree;p=t.nodes['Principled BSDF'];N=t.nodes.new;tc=N('ShaderNodeTexCoord');z=N('ShaderNodeTexNoise');z.inputs['Scale'].default_value=sc_;z.inputs['Detail'].default_value=8;z.inputs['Roughness'].default_value=.75;r=N('ShaderNodeValToRGB');r.color_ramp.elements[0].position=.36;r.color_ramp.elements[0].color=rgb(a);r.color_ramp.elements[1].position=.66;r.color_ramp.elements[1].color=rgb(b);bp=N('ShaderNodeBump');bp.inputs['Strength'].default_value=1;bp.inputs['Distance'].default_value=.8;L_=t.links.new;L_(tc.outputs['Object'],z.inputs['Vector']);L_(z.outputs[0],r.inputs[0]);L_(r.outputs[0],p.inputs['Base Color']);L_(z.outputs[0],bp.inputs['Height']);L_(bp.outputs[0],p.inputs['Normal']);p.inputs['Roughness'].default_value=.8;return m
-GO.visible_glossy=True;GR=bx(-170,170,-190,160,FL-.9,FL-.42,leaf('lawn','#33491a','#6f8a38',.35),.01);OD=[GR]
-rt=random.Random(12);BK=mat('bark','#4a3a28',.9)
+GRD=bx(-420,420,-420,420,FL-.9,FL-.42,leaf('lawn','#55672c','#7b8a42',.35),.01);shown(GRD)
 def foliage(k,a,b):   # one bough: thousands of loose leaves over a lumpy cloud, reused for every tree
     r=random.Random(k);V=[];F_=[];lump=[(Vector((r.gauss(0,1),r.gauss(0,1),r.gauss(0,.8))).normalized(),r.uniform(.25,.6)) for _ in range(16)]
     for _ in range(26000):
         d=Vector((r.gauss(0,1),r.gauss(0,1),r.gauss(0,1))).normalized();R_=.55+max(q*max(0,d.dot(u))**7 for u,q in lump);p=d*R_*r.uniform(.72,1.0)**.6+Vector((r.gauss(0,.02),)*3);n=(d+Vector((r.gauss(0,.8),r.gauss(0,.8),r.gauss(0,.8)))).normalized();t1=n.orthogonal().normalized();t2=n.cross(t1);z=r.uniform(.013,.028);k_=len(V);V+=[p-t1*z,p-t2*z*.55,p+t1*z,p+t2*z*.55];F_.append((k_,k_+1,k_+2,k_+3))
     me=bpy.data.meshes.new('fol');me.from_pydata(V,[],F_)
     m=bpy.data.materials.new('lf');m.use_nodes=True;t=m.node_tree;t.nodes.clear();N=t.nodes.new;g=N('ShaderNodeNewGeometry');rp=N('ShaderNodeValToRGB');rp.color_ramp.elements[0].color=rgb(a);rp.color_ramp.elements[1].color=rgb(b);d1=N('ShaderNodeBsdfDiffuse');d2=N('ShaderNodeBsdfTranslucent');mx=N('ShaderNodeMixShader');mx.inputs[0].default_value=.4;o_=N('ShaderNodeOutputMaterial');q=t.links.new;q(g.outputs['Random Per Island'],rp.inputs[0]);q(rp.outputs[0],d1.inputs[0]);q(rp.outputs[0],d2.inputs[0]);q(d1.outputs[0],mx.inputs[1]);q(d2.outputs[0],mx.inputs[2]);q(mx.outputs[0],o_.inputs[0]);me.materials.append(m);return me
-FO=[foliage(1,'#22381a','#6c8440'),foliage(2,'#2e4520','#8b9a55'),foliage(3,'#1c3018','#52703a'),foliage(4,'#3a4a2c','#8f9c74')]
-def tree(x,y,h,r):
-    me=rt.choice(FO);OD.append(bar((x,y,FL-1),(x+rt.uniform(-1,1),y,FL+h*.8),.8,BK))
-    for k in range(7):
-        a=rt.uniform(0,6.28);q=rt.uniform(.1,.75)*r;s_=r*rt.uniform(.55,.85);o=bpy.data.objects.new('fo',me);sc.collection.objects.link(o);o.location=(x+q*math.cos(a),y+q*math.sin(a),FL+h+rt.uniform(-.5,.5)*r);o.rotation_euler=(rt.uniform(-.5,.5),rt.uniform(-.5,.5),rt.uniform(0,6.28));o.scale=(s_,s_,s_*.9);OD.append(o);o.visible_diffuse=False
-for i in range(24):a=math.radians(-62+i*6.4+rt.uniform(-3,3));R_=rt.uniform(66,120);tree(24+R_*math.cos(a),-10+R_*math.sin(a),rt.uniform(9,17),rt.uniform(8,13))
-for i in range(17):a=math.radians(100+i*8+rt.uniform(-3,3));R_=rt.uniform(60,100);tree(-26+R_*math.cos(a),-8+R_*math.sin(a),rt.uniform(8,15),rt.uniform(8,12))
+FO=[foliage(1,'#2c4420','#7c9448'),foliage(2,'#38502a','#93a45e'),foliage(3,'#2a4424','#6a8a4c'),foliage(4,'#3a4a2c','#8f9c74')]
+def clear(x,y,r):   # nothing grows through the glass
+    return ((x-24)*31+(y-YW)*16)/34.885>r+1.0
+def bough(x,y,z_,r,me=None,sq=.85):
+    o=bpy.data.objects.new('fo',me or rt.choice(FO));sc.collection.objects.link(o);o.location=(x,y,z_);o.rotation_euler=(rt.uniform(-.5,.5),rt.uniform(-.5,.5),rt.uniform(0,6.28));o.scale=(r,r,r*sq);return shown(o)
+def limb(pts,r0,r1):
+    c=bpy.data.curves.new('lb','CURVE');c.dimensions='3D';c.bevel_depth=1;c.bevel_resolution=4;sp=c.splines.new('BEZIER');sp.bezier_points.add(len(pts)-1)
+    for k,(b,p_) in enumerate(zip(sp.bezier_points,pts)):b.co=p_;b.handle_left_type=b.handle_right_type='AUTO';b.radius=r0+(r1-r0)*k/(len(pts)-1)
+    return shown(link(bpy.data.objects.new('lb',c),BK))
+def bigtree(x,y,h,R_,seed):   # several stems out of one foot, a wide low crown
+    r=random.Random(seed)
+    for k in range(5):
+        a=2*math.pi*k/5+r.uniform(-.4,.4);q=r.uniform(.30,.60)*R_;limb([(x,y,FL-1),(x+.12*q*math.cos(a),y+.12*q*math.sin(a),FL+h*.16),(x+.55*q*math.cos(a),y+.55*q*math.sin(a),FL+h*.42),(x+q*math.cos(a),y+q*math.sin(a),FL+h*.8)],1.9,.5)
+    for k in range(26):
+        a=r.uniform(0,6.28);q=math.sqrt(r.random())*R_;z_=h*(.48+.55*r.random()*(1-.55*(q/R_)**2));bough(x+q*math.cos(a),y+q*math.sin(a),FL+z_,R_*r.uniform(.24,.38))
+bigtree(128,92,78,25,3)
+# the hedge: clipped flat, close-leaved
+def hedge_mesh(k,L_=26,D_=9,H_=17):
+    r=random.Random(70+k);V=[];F_=[]
+    for _ in range(26000):
+        f=r.random()
+        if f<.55:p_=Vector((r.uniform(-L_/2,L_/2),(-1 if f<.42 else 1)*D_/2,r.uniform(0,H_)));d=Vector((0,-1 if f<.42 else 1,.25))
+        else:p_=Vector((r.uniform(-L_/2,L_/2),r.uniform(-D_/2,D_/2),H_));d=Vector((0,0,1))
+        p_+=Vector((r.gauss(0,.25),r.gauss(0,.35)+.5*math.sin(p_.x*.7+p_.z*.5),r.gauss(0,.35)));n_=(d+Vector((r.gauss(0,.7),r.gauss(0,.7),r.gauss(0,.7)))).normalized();t1=n_.orthogonal().normalized();t2=n_.cross(t1);z=r.uniform(.26,.48);k_=len(V);V+=[p_-t1*z,p_-t2*z*.6,p_+t1*z,p_+t2*z*.6];F_.append((k_,k_+1,k_+2,k_+3))
+    me=bpy.data.meshes.new('hd');me.from_pydata(V,[],F_);me.materials.append(FO[k%2*2].materials[0]);return me
+HD=[hedge_mesh(k) for k in range(3)];DK_=mat('hdark','#0e160a',.95)
+for a in range(-40,80,8):
+    if 78<a<102:continue
+    R_=168;x,y=R_*math.cos(math.radians(a)),R_*math.sin(math.radians(a));o=bpy.data.objects.new('hd',rt.choice(HD));sc.collection.objects.link(o);o.location=(x,y,FL-.4);o.rotation_euler.z=math.radians(a+90);shown(o);b=bx(-13,13,-3.6,3.6,0,16.0,DK_,.1);b.matrix_local=Matrix.Translation(Vector((x,y,FL-.4)))@Matrix.Rotation(math.radians(a+90),4,'Z')@Matrix.Translation(b.location);shown(b)
+for a in range(-44,80,7):   # what stands behind it, some tall, some low, with sky between
+    if 78<a<102:continue
+    R_=rt.uniform(200,270);h=rt.choice((12,14,18,22,30));aa=math.radians(a+rt.uniform(-2,2))
+    for k in range(4 if h>20 else 2):bough(R_*math.cos(aa)+rt.uniform(-.5,.5)*h,R_*math.sin(aa)+rt.uniform(-.5,.5)*h,FL+h*rt.uniform(.5,1.0),h*rt.uniform(.40,.6))
+def palm(x,y,h):
+    limb([(x,y,FL),(x+1.5,y,FL+h*.5),(x+1,y,FL+h)],.75,.5);V=[];F_=[];r=random.Random(int(h))
+    for k in range(46):
+        a=r.uniform(0,6.28);up=r.uniform(-.5,1.3);n=9;L_=r.uniform(6.0,7.8)
+        for i in range(n):
+            u=i/(n-1);R_=L_*u;zz=L_*(up*u-1.15*u*u);w=.85*math.sin(math.pi*min(1,u*.9+.08));k_=len(V);V+=[(x+1+R_*math.cos(a)-w*math.sin(a),y+R_*math.sin(a)+w*math.cos(a),FL+h+zz-.5*w),(x+1+R_*math.cos(a),y+R_*math.sin(a),FL+h+zz),(x+1+R_*math.cos(a)+w*math.sin(a),y+R_*math.sin(a)-w*math.cos(a),FL+h+zz-.5*w)]
+            if i:F_+=[(k_-3,k_-2,k_+1,k_),(k_-2,k_-1,k_+2,k_+1)]
+    me=bpy.data.meshes.new('pm');me.from_pydata(V,[],F_);shown(link(bpy.data.objects.new('pm',me),mat('pmm','#33472a',.7)))
+palm(118,258,38);palm(131,262,43);palm(149,255,36);palm(158,262,41);palm(204,250,42);palm(217,240,37)
+# old bricks laid as a walk along the outside of the glass, level with it, then lawn
+BR=[mat('br%d'%i,c,.9) for i,c in enumerate(('#8f4f3c','#a4614a','#7c4436','#b0735a','#94583f','#9c5a46'))];rb=random.Random(4);pe=empty(0,(24,YW,FL-.42),math.degrees(math.atan2(-31,16)));use(pe)   # x along the wall, y out from it
+shown(bx(-30,60,.4,11.6,-.3,.10,mat('mortar','#8a7f6a',.95),.01));bw=random.Random(9)
+def brick(x0,y0,x1,y1):
+    b=bx(x0+.07,x1-.07,y0+.07,y1-.07,-.1,.24,rb.choice(BR),.07);c=Vector(((x0+x1)/2,(y0+y1)/2,.07));b.matrix_local=Matrix.Translation(c)@Matrix.Rotation(rb.uniform(-.012,.012),4,'X')@Matrix.Rotation(rb.uniform(-.012,.012),4,'Y')@Matrix.Rotation(rb.uniform(-.012,.012),4,'Z')@Matrix.Translation(-c)@Matrix.Translation(b.location);shown(b)
+for i in range(-8,17):
+    for j in range(3):
+        x0,y0=i*3.5,.5+j*3.5
+        for k in range(2):
+            if (i+j)%2:brick(x0,y0+k*1.75,x0+3.5,y0+(k+1)*1.75)
+            else:brick(x0+k*1.75,y0,x0+(k+1)*1.75,y0+3.5)
+for k in range(26):brick(-28+k*3.5,11.0,-28+(k+1)*3.5,12.0)      # a course on edge to finish it
+use(ROOM)
+# planting, the Beverly Hills way: clipped box, white hydrangea, lavender, agave, bougainvillea over the hedge
+rg_=random.Random(21)
+def cards(n,shape,size,cols,name,flat=.55,spread=.7):   # loose leaves or petals placed by a rule
+    V=[];F_=[]
+    for _ in range(n):
+        p_,d=shape();n_=(d+Vector((rg_.gauss(0,spread),rg_.gauss(0,spread),rg_.gauss(0,spread)))).normalized();t1=n_.orthogonal().normalized();t2=n_.cross(t1);z=rg_.uniform(*size);k_=len(V);V+=[p_-t1*z,p_-t2*z*flat,p_+t1*z,p_+t2*z*flat];F_.append((k_,k_+1,k_+2,k_+3))
+    me=bpy.data.meshes.new(name);me.from_pydata(V,[],F_);m=FO[0].materials[0].copy()
+    for q in m.node_tree.nodes:
+        if q.type=='VALTORGB':q.color_ramp.elements[0].color=rgb(cols[0]);q.color_ramp.elements[1].color=rgb(cols[1])
+    me.materials.append(m);return me
+def on_ball(r0=1.0,sq=1.0,jit=.03):
+    def f():
+        d=Vector((rg_.gauss(0,1),rg_.gauss(0,1),rg_.gauss(0,1))).normalized();return Vector((d.x,d.y,d.z*sq))*(r0*(1+rg_.gauss(0,jit))),d
+    return f
+BOX=[cards(16000,on_ball(),(.022,.040),('#223a16','#6f8f3c'),'box%d'%k,.7,.5) for k in range(2)];core=lambda x,y,z_,r:clear(x,y,r*.9) and shown(ball_(x,y,z_,r*.95))
+def ball_(x,y,z_,r):
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3,radius=r,location=(x,y,z_));o=bpy.context.object;o.data.materials.append(DK_);return o
+def put(me,x,y,z_,s_,sq=1):
+    if not clear(x,y,s_*.9):return
+    o=bpy.data.objects.new('pl',me);sc.collection.objects.link(o);o.location=(x,y,z_);o.scale=(s_,s_,s_*sq);o.rotation_euler.z=rg_.uniform(0,6.28);return shown(o)
+def boxball(x,y,r):put(rg_.choice(BOX),x,y,FL+r*.82,r);core(x,y,FL+r*.82,r)
+def tuft_shape(h,w):
+    def f():a=rg_.uniform(0,6.28);u=rg_.random();q=w*u*rg_.uniform(.3,1);return Vector((q*math.cos(a),q*math.sin(a),h*u*rg_.uniform(.75,1.05))),Vector((math.cos(a),math.sin(a),.2))
+    return f
+def spikes(n,h,w,wid,cols,name,droop=.35):   # long narrow leaves out of one crown
+    V=[];F_=[]
+    for _ in range(n):
+        a=rg_.uniform(0,6.28);l=rg_.uniform(.7,1);lean=rg_.uniform(.12,1)*w;seg=6;k0=len(V)
+        for i in range(seg+1):u=i/seg;x_=lean*l*(u**1.2);z_=h*l*(u*(1.35-.35*lean/w)-droop*(lean/w)*u*u);ww=wid*(math.sin(math.pi*min(1,.25+.75*u))**.7 if u<1 else .02);V+=[(x_*math.cos(a)-ww*math.sin(a),x_*math.sin(a)+ww*math.cos(a),z_+.25*ww),(x_*math.cos(a),x_*math.sin(a),z_-.15*ww),(x_*math.cos(a)+ww*math.sin(a),x_*math.sin(a)-ww*math.cos(a),z_+.25*ww)]
+        for i in range(seg):b=k0+i*3;F_+=[(b,b+1,b+4,b+3),(b+1,b+2,b+5,b+4)]
+    me=bpy.data.meshes.new(name);me.from_pydata(V,[],F_);m=FO[0].materials[0].copy()
+    for q in m.node_tree.nodes:
+        if q.type=='VALTORGB':q.color_ramp.elements[0].color=rgb(cols[0]);q.color_ramp.elements[1].color=rgb(cols[1])
+    me.materials.append(m);[setattr(f,'use_smooth',True) for f in me.polygons];return me
+AGA=[spikes(34,1.0,1.0,.085,('#5d7a72','#a3b8a4'),'aga%d'%k,.25) for k in range(2)];STR=spikes(170,1.0,.75,.012,('#4a5f38','#93a272'),'strap',.55)
+LAV_L=spikes(420,.62,.62,.010,('#66745c','#9aa58a'),'lavl',.15);LAV_F=cards(3000,lambda:(lambda a,q,h:(Vector((q*math.cos(a),q*math.sin(a),h)),Vector((0,0,1))))(rg_.uniform(0,6.28),.80*math.sqrt(rg_.random()),rg_.uniform(.62,1.0)),(.010,.022),('#5c4a86','#9a86bd'),'lavf',1.0,1.2)
+HYD_L=cards(1500,on_ball(1,.8,.10),(.07,.13),('#2c4a1c','#6d9440'),'hydl',.7,.5);HYD_F=cards(9000,(lambda C:lambda:(lambda c,d:(c+d*.23,d))(rg_.choice(C),Vector((rg_.gauss(0,1),rg_.gauss(0,1),rg_.gauss(0,1))).normalized()))([Vector((math.cos(a)*math.cos(e),math.sin(a)*math.cos(e),.85*math.sin(e)))*1.0 for a,e in((rg_.uniform(0,6.28),rg_.uniform(.05,1.4)) for _ in range(17))]),(.028,.045),('#d9d9c4','#fbf8ee'),'hydf',.8,.4)
+BOU_L=cards(9000,on_ball(1,.6,.22),(.03,.06),('#2a441c','#66883a'),'boul',.6);BOU_F=cards(9000,on_ball(1.04,.62,.18),(.03,.052),('#a3195f','#e0559a'),'bouf',.8)
+def lavender(x,y,r):put(LAV_L,x,y,FL-.4,r);put(LAV_F,x,y,FL-.4,r)
+def hydra(x,y,r):put(HYD_L,x,y,FL+r*.6,r);put(HYD_F,x,y,FL+r*.6,r);core(x,y,FL+r*.45,r*.7)
+def boug(x,y,z_,r):put(BOU_L,x,y,z_,r);put(BOU_F,x,y,z_,r*1.02)
+def out(u,n):   # u along the glass from the corner, n out from it
+    return 24+16/34.885*u+31/34.885*n,YW-31/34.885*u+16/34.885*n
+for u,n,r in((-9,19,3.4),(-14,24,4.4)):x,y=out(u,n);boxball(x,y,r)
+for u,n,r in((-4,19.5,4.2),(-9,26,4.8)):x,y=out(u,n);lavender(x,y,r)
+x,y=out(-20,31);hydra(x,y,5.0);x,y=out(8,92);put(AGA[0],x,y,FL-.4,8);x,y=out(16,96);boxball(x,y,5)
+for a in(47,53):R_=166;boug(R_*math.cos(math.radians(a)),R_*math.sin(math.radians(a)),FL+13,rg_.uniform(8,10))
 def cypress(x,y,h):
-    for k in range(9):
-        t_=k/8;o=bpy.data.objects.new('cy',FO[2]);sc.collection.objects.link(o);r=(1.9*math.sin(math.pi*min(1,.18+t_*.80))**.8);o.location=(x+rt.uniform(-.15,.15),y,FL+1.5+t_*h);o.scale=(r,r,h*.13);o.rotation_euler.z=rt.uniform(0,6);o.visible_diffuse=False;OD.append(o)
-for x,y,h in((47,30,27),(53,33,31),(60,34,25),(86,22,29),(-60,44,27),(-67,40,24)):cypress(x,y,h)
+    for k in range(12):t_=k/11;r=h*.085*(math.sin(math.pi*min(1,.15+t_*.84))**.7);bough(x+rg_.uniform(-.2,.2),y,FL+2+t_*h,max(.6,r),FO[2],1.9)
+cypress(96,190,62);cypress(107,186,72)
 # grass right up to the glass: real blades, in tiles that follow each wall
-GM=bpy.data.materials.new('grass');GM.use_nodes=True;t=GM.node_tree;t.nodes.clear();N=t.nodes.new;q=t.links.new;g=N('ShaderNodeNewGeometry');rp=N('ShaderNodeValToRGB');rp.color_ramp.elements[0].color=rgb('#35481f');rp.color_ramp.elements[1].color=rgb('#8f9c5c');d1=N('ShaderNodeBsdfDiffuse');d2=N('ShaderNodeBsdfTranslucent');mx=N('ShaderNodeMixShader');mx.inputs[0].default_value=.45;o_=N('ShaderNodeOutputMaterial');q(g.outputs['Random Per Island'],rp.inputs[0]);q(rp.outputs[0],d1.inputs[0]);q(rp.outputs[0],d2.inputs[0]);q(d1.outputs[0],mx.inputs[1]);q(d2.outputs[0],mx.inputs[2]);q(mx.outputs[0],o_.inputs[0])
+GM=bpy.data.materials.new('grass');GM.use_nodes=True;t=GM.node_tree;t.nodes.clear();N=t.nodes.new;q=t.links.new;g=N('ShaderNodeNewGeometry');rp=N('ShaderNodeValToRGB');rp.color_ramp.elements[0].color=rgb('#45592a');rp.color_ramp.elements[1].color=rgb('#9caa62');d1=N('ShaderNodeBsdfDiffuse');d2=N('ShaderNodeBsdfTranslucent');mx=N('ShaderNodeMixShader');mx.inputs[0].default_value=.45;o_=N('ShaderNodeOutputMaterial');q(g.outputs['Random Per Island'],rp.inputs[0]);q(rp.outputs[0],d1.inputs[0]);q(rp.outputs[0],d2.inputs[0]);q(d1.outputs[0],mx.inputs[1]);q(d2.outputs[0],mx.inputs[2]);q(mx.outputs[0],o_.inputs[0])
 def turf(k):
     r=random.Random(40+k);V=[];F_=[]
-    for _ in range(9000):
-        x,y=r.uniform(-4,4),r.uniform(-4,4);h=r.uniform(.25,.85)*(1.35 if r.random()<.08 else 1);a=r.uniform(0,6.28);w=r.uniform(.018,.04);b=r.uniform(0,.45);dx,dy=math.cos(a),math.sin(a);e_=r.uniform(0,6.28);n=len(V)
+    for _ in range(12000):
+        x,y=r.uniform(-4,4),r.uniform(-4,4);h=r.uniform(.18,.50);a=r.uniform(0,6.28);w=r.uniform(.018,.04);b=r.uniform(0,.45);dx,dy=math.cos(a),math.sin(a);e_=r.uniform(0,6.28);n=len(V)
         V+=[(x-dx*w,y-dy*w,0),(x+dx*w,y+dy*w,0),(x+dx*w*.7+b*.35*math.cos(e_),y+dy*w*.7+b*.35*math.sin(e_),h*.6),(x+b*math.cos(e_),y+b*math.sin(e_),h),(x-dx*w*.7+b*.35*math.cos(e_),y-dy*w*.7+b*.35*math.sin(e_),h*.6)];F_+=[(n,n+1,n+2,n+4),(n+4,n+2,n+3)]
     me=bpy.data.meshes.new('turf');me.from_pydata(V,[],F_);me.materials.append(GM);return me
 TF=[turf(k) for k in range(4)]
@@ -102,13 +259,9 @@ def lawn(A,B,side,rows,ext0,ext1):   # tiles in the wall's own directions, start
     A,B=Vector(A),Vector(B);d=(B-A).normalized();n_=Vector((-d.y,d.x))*side;L_=(B-A).length;an=math.atan2(d.y,d.x)
     for j in range(rows):
         for i in range(int((L_+ext0+ext1)/7.9)+1):
-            c=A+d*(-ext0+4+i*7.9)+n_*(4.35+j*7.9);o=bpy.data.objects.new('tf',rt.choice(TF));sc.collection.objects.link(o);o.location=(c.x,c.y,FL-.44);o.rotation_euler.z=an+rt.choice((0,math.pi));o.visible_diffuse=False;OD.append(o)
-lawn((21,YW),(40,-14),1,9,30,8);lawn((-40,-14),(-27,YW),1,7,8,24)
-# far hills, pale with distance
-for k,(R_,h,c) in enumerate(((150,20,'#9fae9c'),(160,31,'#b9c4c6'))):
-    vs=[];n=120
-    for i in range(n+1):a=2*math.pi*i/n;x,y=R_*math.cos(a),-15+R_*math.sin(a);z_=FL+h*(.55+.30*math.sin(a*3+k*2)+.15*math.sin(a*7+k)+.05*math.sin(a*19));vs+=[(x,y,FL-6),(x,y,z_)]
-    me=bpy.data.meshes.new('hill');me.from_pydata(vs,[],[(2*i,2*i+2,2*i+3,2*i+1) for i in range(n)]);m=bpy.data.materials.new('hz');m.use_nodes=True;t=m.node_tree;t.nodes.clear();e_=t.nodes.new('ShaderNodeEmission');e_.inputs[0].default_value=rgb(c);e_.inputs[1].default_value=1.0;t.links.new(e_.outputs[0],t.nodes.new('ShaderNodeOutputMaterial').inputs[0]);o=link(bpy.data.objects.new('hill',me),m);o.visible_shadow=o.visible_diffuse=False
+            c=A+d*(-ext0+4+i*7.9)+n_*(16.0+j*7.9)
+            o=bpy.data.objects.new('tf',rt.choice(TF));sc.collection.objects.link(o);o.location=(c.x,c.y,FL-.44);o.rotation_euler.z=an+rt.choice((0,math.pi));o.visible_diffuse=False;OD.append(o)
+lawn((24,YW),(40,-14),1,18,150,30);
 use(ROOM)
 # ceiling, pale and folded like a tent, with thin lines of light
 CE=plaster('ceil','#ddd3c0','#e9e1d0',.1,.85,.2)
@@ -118,7 +271,7 @@ def cz(x,y):
     h=23.6+(YW+2-y)*.085;return h-max(0,abs(x)-mid(y))*.27
 YA,YZ=YW+2,-80;quad([(-mid(YA),YA,cz(0,YA)),(-mid(YZ),YZ,cz(0,YZ)),(mid(YZ),YZ,cz(0,YZ)),(mid(YA),YA,cz(0,YA))],CE)
 for sg in(-1,1):
-    c_=22 if sg>0 else 28
+    c_=24.6
     for p4 in(((mid(YA),YA),(mid(-14),-14),(41,-14),(c_,YA)),((mid(-14),-14),(mid(YZ),YZ),(41,YZ),(41,-14))):quad([(sg*x,y,cz(x,y)) for x,y in p4],CE)
 SPT=mat('spot','#efe8da',.4)
 for sg in(-1,1):   # hairline black tracks: one along each fold, one further out, a few small spots left switched off
@@ -191,16 +344,14 @@ def phones(at,rz):
     link(bpy.data.objects.new('w',c),mat('cord','#0c0c0c',.5));use(ROOM)
 nv=Matrix.Translation(Vector(SPOT['navi'][:3]))@Matrix.Rotation(math.radians(SPOT['navi'][3]),4,'Z');p_=nv@Vector((-8.35,-2.1,-.76));phones(p_,SPOT['navi'][3]+62)
 # ---- light: a low warm sun and a bright sky, through the glass and nowhere else
-def area(loc,at,sx,sy,e,c=(1,1,1),hide=True):
-    l=bpy.data.lights.new('a','AREA');l.shape='RECTANGLE';l.size=sx;l.size_y=sy;l.energy=e;l.color=c;o=bpy.data.objects.new('a',l);o.location=loc;o.rotation_euler=(Vector(at)-Vector(loc)).to_track_quat('-Z','Y').to_euler();sc.collection.objects.link(o);o.visible_glossy=not hide;o.visible_camera=False;return o
 SKY=(.86,.93,1);sn=bpy.data.lights.new('sun','SUN');sn.energy=13;sn.angle=math.radians(1.6);sn.color=(1,.80,.56);so=bpy.data.objects.new('sun',sn);so.rotation_euler=Vector((-1,.20,-.33)).to_track_quat('-Z','Y').to_euler();sc.collection.objects.link(so)
 area((29.4,1,3.5),(0,-14,0),33,22,11500,SKY);area((38.8,-38,4),(0,-10,0),46,22,17000,SKY)      # sky through the big window and the glass that carries on past the picture
-area((-34.5,-4,0),(0,-6,-2),18,20,5200,SKY);area((-38.8,-31,0),(0,-6,0),18,20,2300,SKY)          # the smaller one
+area((-30,-6,4),(0,-6,-2),18,20,3400,(1,.92,.80));area((-38.8,-36,4),(-10,-6,0),30,22,3000,(1,.93,.84))          # what comes back off the pale left side
 CO=bpy.data.collections.new('outdoors');CX=bpy.data.collections.new('not outdoors')
 for o in OD:CO.objects.link(o);CX.objects.link(o)
 for q in CX.collection_objects:q.light_linking.link_state='EXCLUDE'
 so.light_linking.receiver_collection=CX;so.light_linking.blocker_collection=CX
-s2=sn.copy();s2.energy=9;s2.angle=math.radians(2.5);s2.color=(1,.88,.70);s2o=bpy.data.objects.new('sun out',s2);s2o.rotation_euler=Vector((-.85,-.55,-.62)).to_track_quat('-Z','Y').to_euler();sc.collection.objects.link(s2o);s2o.light_linking.receiver_collection=CO;s2o.light_linking.blocker_collection=CO
-s3=bpy.data.lights.new('sky out','SUN');s3.energy=1.5;s3.angle=math.radians(170);s3.color=(.72,.86,1);s3o=bpy.data.objects.new('sky out',s3);sc.collection.objects.link(s3o);s3o.light_linking.receiver_collection=CO;s3o.light_linking.blocker_collection=CO
+s2=sn.copy();s2.energy=11;s2.angle=math.radians(2.5);s2.color=(1,.88,.70);s2o=bpy.data.objects.new('sun out',s2);s2o.rotation_euler=Vector((-1,.42,-.62)).to_track_quat('-Z','Y').to_euler();sc.collection.objects.link(s2o);s2o.light_linking.receiver_collection=CO;s2o.light_linking.blocker_collection=CO
+s3=bpy.data.lights.new('sky out','SUN');s3.energy=5.0;s3.angle=math.radians(170);s3.color=(.72,.86,1);s3o=bpy.data.objects.new('sky out',s3);sc.collection.objects.link(s3o);s3o.light_linking.receiver_collection=CO;s3o.light_linking.blocker_collection=CO
 w=bpy.data.worlds.new('w');sc.world=w;w.use_fake_user=True;print('objects',len(bpy.data.objects))
 bpy.ops.wm.save_as_mainfile(filepath=sys.argv[1])

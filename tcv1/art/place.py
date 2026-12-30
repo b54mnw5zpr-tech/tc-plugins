@@ -1,7 +1,7 @@
 # Where the three stand on the desk (x, y, height, turn), and where the eye is for the wide picture and for each one up close
 SPOT={'navi':(-17.4,-3.6,0,32.7),'luigi':(0,1.5,0,0),'dax':(17.4,-3.6,.52,-32.7)}
 PW,PH,SS=1280,848,2
-WIDE=dict(at=(0,-62,12.5),to=(0,0,.2),lens=28.8)
+WIDE=dict(at=(-11.0,-71.8,13.6),to=(.3,0,.4),lens=28.4)
 CLOSE={'navi':dict(aim=(-.25,-.55,.62),yaw=9,pit=27,dist=17.6),'dax':dict(aim=(.15,-.65,.72),yaw=-9,pit=27,dist=17.4),'luigi':dict(aim=(0,-.25,1.68),yaw=0,pit=26,dist=18.2)}   # around each machine's own middle
 def base(n):
     x,y,z,r=SPOT[n];return Matrix.Translation(Vector((x,y,z)))@Matrix.Rotation(math.radians(r),4,'Z')
