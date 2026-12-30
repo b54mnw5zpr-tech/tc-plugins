@@ -240,7 +240,7 @@ def boug(x,y,z_,r):put(BOU_L,x,y,z_,r);put(BOU_F,x,y,z_,r*1.02)
 def out(u,n):   # u along the glass from the corner, n out from it
     return 24+16/34.885*u+31/34.885*n,YW-31/34.885*u+16/34.885*n
 for u,n,r in((-9,19,3.4),(-14,24,4.4)):x,y=out(u,n);boxball(x,y,r)
-for u,n,r in((-4,19.5,4.2),(-9,26,4.8)):x,y=out(u,n);lavender(x,y,r)
+# (no lavender: from here it only read as a grey spike)
 x,y=out(-20,31);hydra(x,y,5.0);x,y=out(8,92);put(AGA[0],x,y,FL-.4,8);x,y=out(16,96);boxball(x,y,5)
 for a in(47,53):R_=166;boug(R_*math.cos(math.radians(a)),R_*math.sin(math.radians(a)),FL+13,rg_.uniform(8,10))
 def cypress(x,y,h):
@@ -261,7 +261,7 @@ def lawn(A,B,side,rows,ext0,ext1):   # tiles in the wall's own directions, start
         for i in range(int((L_+ext0+ext1)/7.9)+1):
             c=A+d*(-ext0+4+i*7.9)+n_*(16.0+j*7.9)
             o=bpy.data.objects.new('tf',rt.choice(TF));sc.collection.objects.link(o);o.location=(c.x,c.y,FL-.44);o.rotation_euler.z=an+rt.choice((0,math.pi));o.visible_diffuse=False;OD.append(o)
-lawn((24,YW),(40,-14),1,18,150,30);
+lawn((24,YW),(40,-14),1,23,180,40);
 use(ROOM)
 # ceiling, pale and folded like a tent, with thin lines of light
 CE=plaster('ceil','#ddd3c0','#e9e1d0',.1,.85,.2)
